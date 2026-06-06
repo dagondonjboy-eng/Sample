@@ -1,0 +1,2267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TimeKeep Pro</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-functions-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Fraunces:opsz,wght@9..144,700;9..144,800;9..144,900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-container"></div>
+<div id="sr-live-region" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<!-- ====== AUTH SCREEN ====== -->
+<div id="auth-screen">
+  <div class="auth-left">
+    <div>
+      <div class="auth-logo"><em>Time<span>Keep</span> Pro</em></div>
+      <div class="auth-tagline">Real-time employee attendance tracking with QR code scanning and multi-role access control.</div>
+      <div class="auth-features">
+        <div class="auth-feat"><div class="auth-feat-dot"></div>QR Code Time In / Time Out</div>
+        <div class="auth-feat"><div class="auth-feat-dot"></div>Leave, OT & Undertime Filing</div>
+        <div class="auth-feat"><div class="auth-feat-dot"></div>Manager Approval Workflow</div>
+        <div class="auth-feat"><div class="auth-feat-dot"></div>Real-time Firebase Sync</div>
+        <div class="auth-feat"><div class="auth-feat-dot"></div>Shift Management</div>
+      </div>
+    </div>
+  </div>
+  <div class="auth-right">
+    <div class="auth-form-title">Welcome back</div>
+    <div class="auth-form-sub">Sign in to your account</div>
+    <div class="form-row w100">
+      <label>Email Address</label>
+      <input type="email" id="login-email" class="input" placeholder="you@company.com" value="" onkeydown="if(event.key==='Enter')document.getElementById('login-password').focus()">
+    </div>
+    <div class="form-row w100">
+      <label>Password</label>
+      <input type="password" id="login-password" class="input" placeholder="••••••••" value="" onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <button class="btn btn-primary btn-full" onclick="doLogin()" id="login-btn">Sign In</button>
+    <div class="auth-divider">or</div>
+    <button class="kiosk-btn" onclick="showKiosk()">🔲 Open Face Kiosk Mode</button>
+    <div style="margin-top:20px;font-size:12px;color:var(--text3);text-align:center">
+      Demo: admin@demo.com / password123<br>Use Manager account to add employees first.
+    </div>
+  </div>
+</div>
+
+<!-- ====== FACE RECOGNITION KIOSK SCREEN ====== -->
+<div id="kiosk-screen" class="hidden">
+  <button class="btn btn-ghost btn-sm kiosk-login-btn" onclick="showAuth()">&#8592; Manager Login</button>
+  <div class="kiosk-header"><div class="kiosk-title"><em>Time<span>Keep</span> Pro</em></div>
+    <div class="kiosk-subtitle">Face Recognition Kiosk</div></div>
+  <div class="kiosk-clock" id="kiosk-clock">00:00:00</div>
+  <div class="kiosk-date" id="kiosk-date"></div>
+  <div style="display:flex;gap:32px;align-items:flex-start;justify-content:center;flex-wrap:wrap;margin-top:8px">
+    <div style="text-align:center">
+      <div style="position:relative;display:inline-block;border-radius:16px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,.3)">
+        <div id="ks-ring" style="position:absolute;inset:-8px;border-radius:24px;border:3px solid var(--accent);opacity:.5;animation:qrpulse 2s ease-in-out infinite;pointer-events:none"></div>
+        <video id="ks-video" autoplay muted playsinline style="width:320px;height:240px;object-fit:cover;background:#111;display:none"></video>
+        <canvas id="ks-canvas" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none"></canvas>
+        <div id="ks-ph" style="width:320px;height:240px;display:flex;align-items:center;justify-content:center;background:#111;color:#aaa;flex-direction:column;gap:8px">
+          <div style="font-size:56px">&#128100;</div><div style="font-size:14px;font-weight:600">Press Start to begin</div></div>
+      </div>
+      <div style="margin-top:14px;width:320px">
+        <div id="ks-conf-wrap" style="display:none">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+            <div style="display:flex;align-items:center;gap:6px"><div style="width:7px;height:7px;border-radius:50%;background:var(--green);animation:blink 1s infinite"></div><span style="font-size:12px;color:var(--text2)">Face Detection Active</span></div>
+            <span id="ks-pct" style="font-size:13px;font-family:var(--mono);font-weight:600;color:var(--green)">0%</span></div>
+          <div style="height:4px;background:var(--bg3);border-radius:4px;overflow:hidden"><div id="ks-bar" style="height:100%;background:var(--accent);border-radius:4px;transition:width .3s;width:0%"></div></div></div>
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:center">
+          <select id="ks-type" style="height:36px;padding:0 12px;font-size:13px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);min-width:130px">
+            <option value="timeIn">Time In</option><option value="noonOut">Noon Out</option><option value="noonIn">Noon In</option>
+            <option value="snackBreakOut">Snack Out</option><option value="snackBreakIn">Snack In</option><option value="timeOut">Time Out</option></select>
+          <button id="ks-start" onclick="startKioskFace()" style="height:36px;padding:0 20px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer">&#9654; Start</button>
+          <button id="ks-stop" onclick="stopKioskFace()" style="display:none;height:36px;padding:0 20px;background:#b91c1c;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer">&#9632; Stop</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="kiosk-result" id="kiosk-result" style="margin-top:24px">
+    <div id="kiosk-type-badge"></div><div class="kiosk-result-name" id="kiosk-emp-name"></div>
+    <div style="font-size:12px;color:var(--text2)" id="kiosk-emp-id"></div>
+    <div class="kiosk-result-time" id="kiosk-time"></div>
+    <div style="font-size:13px;color:var(--text2)" id="kiosk-status-msg"></div></div>
+</div>
+
+<!-- ====== APP SCREEN ====== -->
+<div id="app-screen" class="hidden">
+  <!-- HEADER -->
+  <div class="app-header">
+    <div class="app-logo"><em>Time<span>Keep</span> Pro</em></div>
+    <div style="flex:1"></div>
+    <div id="conn-status" class="connecting"><div id="conn-dot"></div><span id="conn-label">Connecting…</span></div>
+    <div class="header-clock" id="header-clock"></div>
+    <div class="header-user" id="header-user">
+      <div class="user-avatar" id="user-avatar">?</div>
+      <div>
+        <div style="font-size:13px;font-weight:500" id="header-name">Loading...</div>
+        <div style="font-size:11px;color:var(--text2)" id="header-role"></div>
+      </div>
+    </div>
+    <div class="notif-wrapper" id="notif-wrapper"><button class="notif-bell-btn" onclick="toggleNotifPanel()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="notif-badge hidden" id="notif-badge">0</span></button><div class="notif-panel hidden" id="notif-panel"><div class="notif-panel-header"><span>Notifications</span><div style="display:flex;gap:6px"><button class="btn btn-ghost btn-xs" onclick="markAllNotifsRead()">All Read</button><button class="btn btn-ghost btn-xs" onclick="clearAllNotifs()">Clear</button><button class="btn btn-ghost btn-xs" onclick="toggleNotifPanel()">X</button></div></div><div class="notif-panel-body" id="notif-panel-body"></div></div></div>
+    <button class="btn btn-ghost btn-sm" onclick="doLogout()">Sign Out</button>
+  </div>
+
+  <div class="app-body">
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <!-- Period -->
+      <div class="sidebar-period" style="margin:12px 8px 4px">
+          <div class="period-title">Default Period</div>
+          <select id="legacy-period-preset" class="period-select" onchange="applyLegacyPeriodPreset()">
+            <option value="current">Current cut-off</option><option value="lastCutoff">Last cut-off</option><option value="nextCutoff">Next cut-off</option>
+            <option value="today">Today</option><option value="yesterday">Yesterday</option><option value="tomorrow">Tomorrow</option>
+            <option value="thisWeek">This Week</option><option value="lastWeek">Last Week</option><option value="nextWeek">Next Week</option>
+            <option value="thisMonth">This Month</option><option value="lastMonth">Last Month</option><option value="nextMonth">Next Month</option>
+            <option value="thisYear">This Year</option><option value="lastYear">Last Year</option><option value="nextYear">Next Year</option><option value="custom">Custom...</option>
+          </select>
+          <div class="period-row"><span>Start</span><input type="date" class="period-input" id="period-start"></div>
+          <div class="period-row"><span>End</span><input type="date" class="period-input" id="period-end"></div>
+          <div class="period-row"><span>Apply</span><input type="date" class="period-input" id="period-apply"></div>
+          <button class="period-save-btn" onclick="saveLegacyTimesheetPeriod()">Save</button>
+        </div>
+
+        <!-- Rank/Supervisor Nav -->
+      <div id="nav-employee">
+        <div class="sidebar-section">Timekeeping</div>
+        <button class="nav-item active" onclick="showPage('timesheet')" data-page="timesheet">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          My Timesheet
+        </button>
+        <button class="nav-item" onclick="showPage('my-qr')" data-page="my-qr">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 012-2h2"/><path d="M17 3h2a2 2 0 012 2v2"/><path d="M21 17v2a2 2 0 01-2 2h-2"/><path d="M7 21H5a2 2 0 01-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>
+          Face Time Log
+        </button>
+        <div class="sidebar-section">Requests</div>
+        <button class="nav-item" onclick="showPage('time-correction')" data-page="time-correction">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Time Correction
+        </button>
+        <button class="nav-item" onclick="showPage('shift-change')" data-page="shift-change">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg>
+          Change of Shift
+        </button>
+        <button class="nav-item" onclick="showPage('leave')" data-page="leave">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+          Leave Application
+        </button>
+        <button class="nav-item" onclick="showPage('overtime')" data-page="overtime">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><line x1="22" y1="6" x2="19" y2="6"/><line x1="22" y1="4" x2="22" y2="8"/></svg>
+          Overtime (OT)
+        </button>
+        <button class="nav-item" onclick="showPage('undertime')" data-page="undertime">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><line x1="19" y1="6" x2="22" y2="6"/></svg>
+          Undertime
+        </button>
+        <div class="sidebar-section">Payroll</div>
+        <button class="nav-item" onclick="showPage('my-payslip')" data-page="my-payslip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="7" y1="15" x2="9" y2="15"/><line x1="12" y1="15" x2="17" y2="15"/></svg>
+          My Payslip
+        </button>
+        <button class="nav-item" onclick="showPage('my-salary-agreement')" data-page="my-salary-agreement">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+          Salary Agreement
+          <span id="sal-agree-badge" class="badge badge-red hidden" style="margin-left:auto;font-size:10px;padding:2px 7px">!</span>
+        </button>
+
+      </div><!-- /#nav-employee -->
+
+      <!-- Manager Nav -->
+      <div id="nav-manager" class="hidden">
+        <div class="sidebar-section">Management</div>
+        <button class="nav-item active" onclick="showPage('all-timesheet')" data-page="all-timesheet">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Team Timesheets
+        </button>
+        <button class="nav-item" onclick="showPage('approvals')" data-page="approvals">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          Approvals
+          <span id="approval-badge" class="badge badge-red hidden" style="margin-left:auto;font-size:10px;padding:2px 7px"></span>
+        </button>
+        <button class="nav-item" onclick="showPage('employees')" data-page="employees">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+          Employees
+        </button>
+        <button class="nav-item" onclick="showPage('holidays')" data-page="holidays">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></svg>
+          Holiday Setup
+        </button>
+        <button class="nav-item" onclick="showPage('shift-codes')" data-page="shift-codes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/></svg>
+          Shift Codes
+        </button>
+        <button class="nav-item" onclick="showPage('kiosk')" data-page="kiosk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+          QR Kiosk
+        </button>
+        <button class="nav-item" onclick="showPage('reports')" data-page="reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          Reports
+        </button>
+        <button class="nav-item" onclick="showPage('payroll')" data-page="payroll">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          Payroll
+        </button>
+        <button class="nav-item" onclick="showPage('salary-agreements')" data-page="salary-agreements">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/></svg>
+          Salary Agreements
+          <span id="sal-agree-mgr-badge" class="badge badge-amber hidden" style="margin-left:auto;font-size:10px;padding:2px 7px"></span>
+        </button>
+
+      </div><!-- /#nav-manager -->
+
+      <div class="sidebar-footer"></div>
+    </div><!-- /.sidebar -->
+
+    <!-- MAIN CONTENT -->
+    <div class="main-content" id="main-content">
+
+      <!-- ===== TIMESHEET PAGE ===== -->
+      <div id="page-timesheet" class="tab-panel active">
+        <div class="ts-page">
+
+          <!-- Top bar: employee info + print -->
+          <div class="ts-topbar">
+            <div class="ts-emp-info ts-emp-clickable" role="button" tabindex="0" aria-label="Open my employee details" onclick="openMyEmployeeDetailsModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMyEmployeeDetailsModal()}" title="Click to view my employee details">
+              <div class="my-ts-kicker">My Timesheet</div>
+              <div class="ts-emp-id" id="ts-emp-id-label">Employee ID</div>
+              <div class="ts-emp-name" id="ts-emp-name-label">Loading…</div>
+            </div>
+            <div class="ts-topbar-right">
+              <div class="ts-period-badge" id="ts-period-badge" aria-label="Current timesheet period">— / —</div>
+              <div class="ts-date-jump-box" role="group" aria-label="Jump to timesheet date">
+                <label class="sr-only" for="my-ts-jump-date">Selected date for My Timesheet jump</label>
+                <input type="text" readonly class="ts-date-jump-input" id="my-ts-jump-date" placeholder="Select date" aria-describedby="my-ts-jump-help" onclick="openMyTimesheetCalendarPopup()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMyTimesheetCalendarPopup()}" autocomplete="off">
+                <button class="ts-calendar-open-btn" onclick="openMyTimesheetCalendarPopup()" title="Open calendar" aria-label="Open custom calendar date picker">📅</button>
+                <button class="ts-date-jump-btn" onclick="jumpMyTimesheetToDate()" aria-label="Jump to selected date in My Timesheet">Jump</button>
+              </div>
+              <span id="my-ts-jump-help" class="sr-only">Use the custom calendar button to choose a date. This field does not open the browser date picker.</span>
+              <button class="ts-top-action-btn" onclick="loadMyTimesheet()" aria-label="Refresh My Timesheet">↻ Refresh</button>
+              <button class="ts-top-action-btn" onclick="goMyTimesheetPage(1)" aria-label="Go to first page of My Timesheet">◀ First</button>
+              <button class="ts-print-btn" onclick="printMyTimesheet()">🖨 Print</button>
+            </div>
+          </div>
+
+          <!-- Status color legend -->
+          <div class="ts-summary-bar" id="ts-summary-bar">
+            <div class="ts-stat"><div class="ts-stat-label">Reg Hours</div><div class="ts-stat-value accent" id="ts-stat-reg">—</div></div>
+            <div class="ts-stat"><div class="ts-stat-label">Total Hrs</div><div class="ts-stat-value" id="ts-stat-total">—</div></div>
+            <div class="ts-stat"><div class="ts-stat-label">OT Hours</div><div class="ts-stat-value blue" id="ts-stat-ot">—</div></div>
+            <div class="ts-stat"><div class="ts-stat-label">Late (min)</div><div class="ts-stat-value amber" id="ts-stat-late">—</div></div>
+            <div class="ts-stat"><div class="ts-stat-label">Undertime</div><div class="ts-stat-value amber" id="ts-stat-ut">—</div></div>
+            <div class="ts-stat"><div class="ts-stat-label">Absences</div><div class="ts-stat-value red" id="ts-stat-abs">—</div></div>
+            <div class="ts-stat"><div class="ts-stat-label">Leave Days</div><div class="ts-stat-value" id="ts-stat-lv">—</div></div>
+            <div class="ts-stat"><div class="ts-stat-label">Days</div><div class="ts-stat-value" id="ts-stat-days">—</div></div>
+          </div>
+
+          <!-- Status legend removed. Single custom calendar date picker enabled. -->
+
+          <!-- Scrollable table -->
+          <div class="ts-grid ts-grid-sticky ts-grid-fullspace" role="region" aria-label="My Timesheet table. Table header remains visible while scrolling.">
+            <table id="my-timesheet-table" class="ts-table" aria-describedby="my-timesheet-table-desc">
+              <caption class="sr-only">My Timesheet daily attendance records</caption>
+              <thead>
+                <tr>
+                  <th></th>
+                  <th style="text-align:left">Date</th>
+                  <th>Shift</th>
+                  <th>In</th>
+                  <th>Noon Out</th>
+                  <th>Noon In</th>
+                  <th>Snack Out</th>
+                  <th>Snack In</th>
+                  <th>Out</th>
+                  <th class="th-num">Reg Hrs</th>
+                  <th class="th-num">Total Hrs</th>
+                  <th class="th-num">Excess Hrs</th>
+                  <th class="th-num">Late</th>
+                  <th class="th-num">UT</th>
+                  <th class="th-num">OT</th>
+                  <th class="th-num">Abs.</th>
+                  <th>Leave</th>
+                  <th class="th-num">Lv Days</th>
+                  <th style="text-align:center">App</th>
+                </tr>
+              </thead>
+              <tbody id="my-timesheet-body" aria-live="polite">
+                <tr><td colspan="19" style="text-align:center;padding:40px;color:var(--text3)">Loading…</td></tr>
+              </tbody>
+            </table>
+            <div id="my-timesheet-table-desc" class="sr-only">Use the custom calendar to select and jump to a specific date.</div>
+          </div>
+
+          <!-- Footer pager -->
+          <div class="ts-footer">
+            <div class="ts-pager">
+              <button class="ts-nav-btn" onclick="goMyTimesheetPage(1)">◀</button>
+              <button class="ts-nav-btn" onclick="goMyTimesheetPage(Math.max(1,myTsPage-1))">‹</button>
+              <span class="ts-pagebox" id="legacy-current-page">1</span>
+              <span class="ts-totalpage" id="legacy-total-pages">/ 1</span>
+              <button class="ts-nav-btn" onclick="goMyTimesheetPage(myTsPage+1)">›</button>
+              <button class="ts-nav-btn" onclick="goMyTimesheetPage(9999)">▶</button>
+              <span style="margin-left:16px;font-size:11px;color:var(--text3)">Page size:</span>
+              <select class="ts-size-sel" id="legacy-page-size" onchange="myTsPage=1;loadMyTimesheet()">
+                <option>10</option><option>15</option><option>20</option><option selected>50</option>
+              </select>
+            </div>
+            <div class="ts-record-count" id="legacy-record-count">0 items</div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ===== FACE TIME LOG PAGE ===== -->
+      <div id="page-my-qr" class="tab-panel">
+        <div class="page-title mb4">Face Time Log</div>
+        <div class="page-sub mb24">Use facial recognition to record your Time In / Out</div>
+        <div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">
+          <div class="card" style="width:340px"><div class="card-header"><div style="font-weight:600">Face Scanner</div><div id="ef-status" style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2)"><div id="ef-dot" style="width:6px;height:6px;border-radius:50%;background:var(--text3)"></div><span id="ef-lbl">Ready</span></div></div>
+            <div class="card-body" style="padding:16px">
+              <div style="position:relative;border-radius:var(--r);overflow:hidden;margin-bottom:12px;min-height:220px;background:#111;display:flex;align-items:center;justify-content:center"><video id="ef-video" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;display:none"></video><canvas id="ef-canvas" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none"></canvas><div id="ef-ph" style="text-align:center;color:#aaa;padding:20px"><div style="font-size:48px;margin-bottom:8px">&#128100;</div><div style="font-weight:600">Camera preview</div></div></div>
+              <div id="ef-conf" style="display:none;margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text3);margin-bottom:3px"><span>Confidence</span><span id="ef-pct">0%</span></div><div style="height:5px;background:var(--bg3);border-radius:4px;overflow:hidden"><div id="ef-fill" style="height:100%;width:0%;background:var(--accent);border-radius:4px;transition:width .3s"></div></div></div>
+              <div class="form-row" style="margin-bottom:12px"><label>Log Type</label><select id="ef-type" class="input"><option value="timeIn">In</option><option value="noonOut">Noon Out</option><option value="noonIn">Noon In</option><option value="snackBreakOut">Snack Out</option><option value="snackBreakIn">Snack In</option><option value="timeOut">Out</option></select></div>
+              <div style="display:flex;gap:8px"><button class="btn btn-primary w100" id="ef-start" onclick="startEmployeeFace()">&#9654; Start Camera</button><button class="btn btn-ghost hidden" id="ef-stop" onclick="stopEmployeeFace()">&#9632; Stop</button></div>
+            </div></div>
+          <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:16px">
+            <div id="ef-result" class="card" style="display:none"><div class="card-body" style="text-align:center;padding:24px"><div id="ef-rbadge" style="margin-bottom:12px"></div><div id="ef-rname" style="font-family:var(--display);font-size:20px;font-weight:700;margin-bottom:4px">-</div><div id="ef-rsub" style="font-size:12px;color:var(--text2);margin-bottom:8px">-</div><div id="ef-rtime" style="font-family:var(--mono);font-size:26px;font-weight:500;color:var(--accent);margin-bottom:6px">-</div><div id="ef-rmsg" style="font-size:13px;color:var(--text2)">-</div></div></div>
+            <div class="card"><div class="card-header"><div>My Info</div></div><div class="card-body"><div class="form-row"><label>Shift</label><div id="my-shift-display" style="font-family:var(--mono);font-size:16px;font-weight:500;color:var(--accent)">-</div></div><div class="form-row"><label>Department</label><div id="my-dept-display" style="font-size:14px;color:var(--text2)">-</div></div><div class="form-row"><label>Employee ID</label><div id="my-empid-display" style="font-family:var(--mono);font-size:13px;color:var(--text2)">-</div></div><div style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px"><div class="flex gap12"><div class="stat-card" style="flex:1;padding:12px"><div class="stat-label" style="font-size:10px">VL</div><div class="stat-val" id="vl-balance" style="font-size:22px">-</div></div><div class="stat-card" style="flex:1;padding:12px"><div class="stat-label" style="font-size:10px">ML</div><div class="stat-val" id="ml-balance" style="font-size:22px">-</div></div></div></div></div></div>
+          </div>
+        </div>
+      </div>
+      <!-- ===== TIME CORRECTION PAGE ===== -->
+      <div id="page-time-correction" class="tab-panel">
+
+        <!-- Compact top bar -->
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:linear-gradient(135deg,#fff 60%,#f0f7f3 100%);border-bottom:2px solid var(--border);flex-shrink:0;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.05)">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <div>
+              <div style="font-family:var(--display);font-size:15px;font-weight:800;letter-spacing:-.3px;color:var(--text)">Manual Time Correction</div>
+              <div style="font-size:10px;color:var(--text3)">Select a date, fill in the times, and submit for approval</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn btn-ghost btn-sm" style="font-size:11px;padding:5px 10px" onclick="toggleTCForm()"><span id="tc-form-toggle-icon">▼</span> Form</button>
+            <button class="btn btn-success btn-sm" id="tc-submit-btn" style="font-size:11px;padding:5px 12px" onclick="submitTimeCorrectionEnhanced()">✔ Submit</button>
+            <button class="btn btn-danger btn-sm" style="font-size:11px;padding:5px 10px" onclick="clearTCForm()">✖ Clear</button>
+          </div>
+        </div>
+
+        <!-- Collapsible Application Form — horizontal compact layout -->
+        <div id="tc-app-form-card" style="background:var(--card);border-bottom:1px solid var(--border);flex-shrink:0;padding:10px 16px;display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">
+          <!-- Date -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:140px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Shift Date</label>
+            <input type="date" class="input" id="tc-date" style="height:30px;padding:0 8px;font-size:12px" onchange="onTCDateChange()">
+          </div>
+          <!-- Time In -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:100px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Time In</label>
+            <input type="time" class="input" id="tc-timein" step="60" style="height:30px;padding:0 6px;font-size:12px">
+          </div>
+          <!-- Noon Out -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:100px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Noon Out</label>
+            <input type="time" class="input" id="tc-noon-out" step="60" style="height:30px;padding:0 6px;font-size:12px">
+          </div>
+          <!-- Noon In -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:100px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Noon In</label>
+            <input type="time" class="input" id="tc-noon-in" step="60" style="height:30px;padding:0 6px;font-size:12px">
+          </div>
+          <!-- Break Out -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:100px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Break Out</label>
+            <input type="time" class="input" id="tc-break-out" step="60" style="height:30px;padding:0 6px;font-size:12px">
+          </div>
+          <!-- Break In -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:100px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Break In</label>
+            <input type="time" class="input" id="tc-break-in" step="60" style="height:30px;padding:0 6px;font-size:12px">
+          </div>
+          <!-- Time Out -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:100px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Time Out</label>
+            <input type="time" class="input" id="tc-timeout" step="60" style="height:30px;padding:0 6px;font-size:12px">
+          </div>
+          <!-- Remarks -->
+          <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:160px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Remarks</label>
+            <input type="text" class="input" id="tc-reason" placeholder="Reason for correction…" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+          <div id="tc-date-status" style="font-size:11px;color:var(--text3);align-self:flex-end;padding-bottom:4px"></div>
+        </div>
+
+        <!-- Table card — fills remaining space -->
+        <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--card)">
+          <!-- Table toolbar -->
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--bg3);flex-shrink:0;gap:8px">
+            <select class="input" style="height:26px;padding:0 6px;font-size:11px;width:140px" id="tc-filter" onchange="tcTablePage=1;renderTCTable()">
+              <option value="all">All Records</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Disapproved</option>
+            </select>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button class="btn btn-ghost btn-sm" onclick="exportTCCSV()" style="height:26px;padding:0 8px;font-size:11px">⬇ Export</button>
+              <input type="text" class="input" id="tc-search" placeholder="Search…" style="height:26px;padding:0 8px;font-size:11px;width:140px" oninput="renderTCTable()">
+            </div>
+          </div>
+
+          <!-- Scrollable table -->
+          <div style="flex:1;overflow:auto">
+            <table style="width:100%;font-size:11px;border-collapse:collapse">
+              <thead style="position:sticky;top:0;z-index:5">
+                <tr style="background:linear-gradient(to bottom,#f0f2f5,#e8ebf0)">
+                  <th style="width:28px;padding:7px 6px;border-bottom:2px solid var(--border2);text-align:center"><input type="checkbox" id="tc-check-all" onchange="toggleAllTCChecks(this)"></th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Document</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Employee</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Shift Date</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Time In</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Noon Out</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Noon In</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Break Out</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Break In</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Time Out</th>
+                  <th style="padding:7px 8px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Status</th>
+                </tr>
+              </thead>
+              <tbody id="tc-table-body">
+                <tr><td colspan="11" style="text-align:center;padding:32px;color:var(--text3)">Loading your timesheet records…</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Footer pager -->
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-top:1px solid var(--border);background:var(--bg3);font-size:11px;color:var(--text2);flex-shrink:0;gap:8px">
+            <div style="display:flex;align-items:center;gap:3px">
+              <button class="pg-btn" onclick="tcTablePage=Math.max(1,tcTablePage-1);renderTCTable()" style="padding:2px 7px;font-size:11px">‹</button>
+              <span id="tc-page-info" style="padding:2px 7px;background:var(--accent);color:#fff;border-radius:4px;font-size:10px;font-family:var(--mono)">1</span>
+              <button class="pg-btn" onclick="tcTablePage++;renderTCTable()" style="padding:2px 7px;font-size:11px">›</button>
+              <span style="margin-left:6px;font-size:10px;color:var(--text3)">Page size:</span>
+              <select class="input" id="tc-page-size" style="height:22px;padding:0 4px;font-size:10px;width:48px" onchange="tcTablePage=1;renderTCTable()">
+                <option value="10" selected>10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+              </select>
+            </div>
+            <div id="tc-record-count" style="font-size:10px;color:var(--text3);font-family:var(--mono)">0 items</div>
+          </div>
+        </div><!-- end table card -->
+
+      </div><!-- end page-time-correction -->
+
+      <!-- ===== SHIFT CHANGE PAGE ===== -->
+ <div id="page-shift-change" class="tab-panel">
+
+   <!-- Compact top bar -->
+   <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:linear-gradient(135deg,#fff 60%,#f0f7f3 100%);border-bottom:2px solid var(--border);flex-shrink:0;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.05)">
+     <div style="display:flex;align-items:center;gap:10px;min-width:0">
+       <div>
+         <div style="font-family:var(--display);font-size:15px;font-weight:800;letter-spacing:-.3px;color:var(--text)">Change of Shift</div>
+         <div style="font-size:10px;color:var(--text3)">Request a shift change for a specific date</div>
+       </div>
+     </div>
+     <div style="display:flex;gap:6px;flex-shrink:0">
+       <button class="btn btn-ghost btn-sm" style="font-size:11px;padding:5px 10px" onclick="clearShiftChangeLegacyForm()">✖ Clear</button>
+       <button class="btn btn-success btn-sm" style="font-size:11px;padding:5px 12px" onclick="submitShiftChange()">✔ Submit</button>
+     </div>
+   </div>
+
+   <!-- Horizontal form bar -->
+   <div style="background:var(--card);border-bottom:1px solid var(--border);flex-shrink:0;padding:8px 16px;display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">
+     <!-- New Shift -->
+     <div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:220px">
+       <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">New Shift</label>
+       <select class="input" id="sc-shift" onchange="updateCosShiftPreview()" style="height:30px;padding:0 8px;font-size:12px">
+         <optgroup label="— Standard Day Shifts —">
+           <option value="0800A" selected>0800A — 8:00am to 5:00pm 60/30</option>
+           <option value="0800A1">0800A1 — 8am to 5pm 30/60 Snack/Lunch</option>
+           <option value="0830A">0830A — 8:30am to 5:30pm 60/30</option>
+           <option value="0830A1">0830A1 — 8:30am to 5:30pm 30/60</option>
+           <option value="0700A">0700A — 7:00am to 4:00pm 60/30</option>
+           <option value="0600A">0600A — 6:00am to 3:00pm 60/30</option>
+         </optgroup>
+         <optgroup label="— Extended / Split Shifts —">
+           <option value="0800A10">0800A10 — 8:00am to 7:15pm 120/30 nb/sb</option>
+           <option value="0800A11">0800A11 — 8:00am to 8:45pm 120/30 nb/sb</option>
+           <option value="0800A12">0800A12 — 8:00am to 9:00pm 120/30 nb/sb</option>
+           <option value="0830A10">0830A10 — 8:30am to 7:45pm 120/30 nb/sb</option>
+           <option value="0830A11">0830A11 — 8:30am to 9:15pm 120/30 nb/sb</option>
+         </optgroup>
+         <optgroup label="— Afternoon Shifts —">
+           <option value="1200P">1200P — 12:00pm to 9:00pm 60/30</option>
+           <option value="1400P">1400P — 2:00pm to 11:00pm 60/30</option>
+           <option value="1500P">1500P — 3:00pm to 12:00am 60/30</option>
+         </optgroup>
+         <optgroup label="— Night Shifts —">
+           <option value="2200N">2200N — 10:00pm to 7:00am 60/30</option>
+           <option value="2300N">2300N — 11:00pm to 8:00am 60/30</option>
+           <option value="0000N">0000N — 12:00am to 9:00am 60/30</option>
+         </optgroup>
+         <optgroup label="— Non-Working —">
+           <option value="SH">SH — Special Holiday</option>
+           <option value="LH">LH — Legal Holiday</option>
+           <option value="RD">RD — Rest Day</option>
+         </optgroup>
+       </select>
+     </div>
+     <!-- Shift Date -->
+     <div style="display:flex;flex-direction:column;gap:3px;min-width:140px">
+       <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Shift Date</label>
+       <input type="date" class="input" id="sc-date" style="height:30px;padding:0 8px;font-size:12px">
+     </div>
+     <!-- Remarks -->
+     <div style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:160px">
+       <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Remarks <span style="text-transform:none;font-weight:400;color:var(--text3)">(optional)</span></label>
+       <input type="text" class="input" id="sc-reason" placeholder="Reason for shift change…" style="height:30px;padding:0 8px;font-size:12px">
+     </div>
+     <!-- Preview pill -->
+     <div id="cos-shift-preview" style="display:flex;align-items:center;gap:6px;padding:0 10px;height:30px;background:var(--green-bg);border:1px solid rgba(26,107,58,.2);border-radius:var(--r);font-size:11px;color:var(--accent);font-family:var(--mono);white-space:nowrap;flex-shrink:0">
+       <span class="cos-shift-preview-dot"></span>
+       <span id="cos-preview-text">0800A — 8:00am to 5:00pm 60/30</span>
+     </div>
+   </div>
+
+   <!-- Table card — fills remaining space -->
+   <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--card)">
+     <!-- Toolbar -->
+     <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--bg3);flex-shrink:0;gap:8px">
+       <div style="display:flex;align-items:center;gap:6px">
+         <span style="font-size:11px;font-weight:600;color:var(--text)">⇄ My Shift Change Requests</span>
+       </div>
+       <div style="display:flex;align-items:center;gap:6px">
+         <select class="input" id="sc-status-filter" style="height:26px;padding:0 6px;font-size:11px;width:130px" onchange="loadMyRequests('shift_change','sc-list')">
+           <option value="">All Records</option>
+           <option value="pending">Pending</option>
+           <option value="approved">Approved</option>
+           <option value="rejected">Rejected</option>
+         </select>
+         <input class="input" id="sc-search" placeholder="Search…" style="height:26px;padding:0 8px;font-size:11px;width:130px" oninput="renderShiftChangeLegacyList(window.scLastShiftChangeList||[], 'sc-list')">
+         <button class="btn btn-ghost btn-sm" onclick="exportShiftChangeCSV()" style="height:26px;padding:0 8px;font-size:11px">⬇ Export</button>
+       </div>
+     </div>
+
+     <!-- Scrollable table -->
+     <div style="flex:1;overflow:auto">
+       <table style="width:100%;font-size:11px;border-collapse:collapse">
+         <thead style="position:sticky;top:0;z-index:5">
+           <tr style="background:linear-gradient(to bottom,#f0f2f5,#e8ebf0)">
+             <th style="width:28px;padding:7px 6px;border-bottom:2px solid var(--border2);text-align:center"><input type="checkbox" class="cos-check"></th>
+             <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Document</th>
+             <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Remarks</th>
+             <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">New Shift</th>
+             <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Shift Date</th>
+             <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Status</th>
+           </tr>
+         </thead>
+         <tbody id="sc-list">
+           <tr><td colspan="6" style="text-align:center;padding:36px;color:var(--text3)">Loading…</td></tr>
+         </tbody>
+       </table>
+     </div>
+
+     <!-- Footer pager -->
+     <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-top:1px solid var(--border);background:var(--bg3);flex-shrink:0;gap:8px">
+       <div style="display:flex;align-items:center;gap:3px">
+         <button class="pg-btn" style="padding:2px 7px;font-size:11px">‹</button>
+         <div class="cos-pagebox" style="padding:2px 8px;background:var(--accent);color:#fff;border-radius:4px;font-size:10px;font-family:var(--mono)">1</div>
+         <button class="pg-btn" style="padding:2px 7px;font-size:11px">›</button>
+         <span style="margin-left:6px;font-size:10px;color:var(--text3)">Page size:</span>
+         <select class="input" style="height:22px;padding:0 4px;font-size:10px;width:48px"><option selected>10</option></select>
+       </div>
+       <div id="sc-record-count" style="font-size:10px;color:var(--text3);font-family:var(--mono)">0 items</div>
+     </div>
+   </div>
+
+ </div><!-- /page-shift-change -->
+ <!-- ===== LEAVE PAGE ===== -->
+      <div id="page-leave" class="tab-panel">
+
+        <!-- Compact top bar -->
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:linear-gradient(135deg,#fff 60%,#f0f7f3 100%);border-bottom:2px solid var(--border);flex-shrink:0;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.05)">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <div>
+              <div style="font-family:var(--display);font-size:15px;font-weight:800;letter-spacing:-.3px;color:var(--text)">Leave Application</div>
+              <div style="font-size:10px;color:var(--text3)">File a leave request for approval. RD &amp; Holidays excluded from count.</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+            <div style="display:flex;align-items:center;gap:6px;padding:0 10px;height:30px;background:var(--green-bg);border:1px solid rgba(26,107,58,.2);border-radius:var(--r);font-size:11px;color:var(--accent);font-family:var(--mono);white-space:nowrap">
+              VL <span id="lv-vl-bal" style="font-weight:700">—</span>&nbsp;·&nbsp;ML <span id="lv-ml-bal" style="font-weight:700">—</span>
+            </div>
+            <button class="btn btn-ghost btn-sm" style="font-size:11px;padding:5px 10px" onclick="document.getElementById('lv-type').selectedIndex=0;document.getElementById('lv-from').value='';document.getElementById('lv-to').value='';document.getElementById('lv-days').value='';document.getElementById('lv-reason').value='';document.getElementById('lv-breakdown').style.display='none'">✖ Clear</button>
+            <button class="btn btn-success btn-sm" style="font-size:11px;padding:5px 12px" onclick="submitLeave()">✔ Submit</button>
+          </div>
+        </div>
+
+        <!-- Horizontal form bar -->
+        <div style="background:var(--card);border-bottom:1px solid var(--border);flex-shrink:0;padding:8px 16px;display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">
+          <!-- Leave Type -->
+          <div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:200px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Leave Type</label>
+            <select class="input" id="lv-type" style="height:30px;padding:0 8px;font-size:12px">
+              <option value="VL">VL — Vacation Leave</option>
+              <option value="ML">ML — Medical / Maternity Leave</option>
+              <option value="UA">UA — Unauthorized Absence</option>
+              <option value="AA">AA — Authorized Absence</option>
+              <option value="SL">SL — Sick Leave</option>
+            </select>
+          </div>
+          <!-- Date From -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:140px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Date From</label>
+            <input type="date" class="input" id="lv-from" onchange="calcLeaveDays()" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+          <!-- Date To -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:140px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Date To</label>
+            <input type="date" class="input" id="lv-to" onchange="calcLeaveDays()" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+          <!-- Days pill -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:90px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Days</label>
+            <input type="text" class="input" id="lv-days" readonly placeholder="Auto" style="height:30px;padding:0 8px;font-size:12px;color:var(--accent);font-family:var(--mono);font-weight:700">
+          </div>
+          <!-- Remarks -->
+          <div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:160px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Remarks <span style="text-transform:none;font-weight:400;color:var(--text3)">(optional)</span></label>
+            <input type="text" class="input" id="lv-reason" placeholder="Additional notes…" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+        </div>
+
+        <!-- Day breakdown strip (shown when dates selected) -->
+        <div id="lv-breakdown" style="display:none;background:var(--bg3);border-bottom:1px solid var(--border);padding:5px 16px;flex-shrink:0;font-size:11px">
+          <div id="lv-breakdown-list" style="display:flex;flex-wrap:wrap;gap:3px;align-items:center"></div>
+          <div id="lv-breakdown-summary" style="margin-top:3px;font-size:11px;color:var(--text2)"></div>
+        </div>
+
+        <!-- Table card — fills remaining space -->
+        <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--card)">
+          <!-- Toolbar -->
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--bg3);flex-shrink:0;gap:8px">
+            <span style="font-size:11px;font-weight:600;color:var(--text)">📄 My Leave History</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <select class="input" id="lv-status-filter" style="height:26px;padding:0 6px;font-size:11px;width:130px" onchange="loadMyRequests('leave','lv-list')">
+                <option value="">All Records</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+          <!-- Scrollable table -->
+          <div style="flex:1;overflow:auto">
+            <table style="width:100%;font-size:11px;border-collapse:collapse">
+              <thead style="position:sticky;top:0;z-index:5">
+                <tr style="background:linear-gradient(to bottom,#f0f2f5,#e8ebf0)">
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Leave Type</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Date From</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Date To</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Days</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Remarks</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Status</th>
+                </tr>
+              </thead>
+              <tbody id="lv-list">
+                <tr><td colspan="6" style="text-align:center;padding:36px;color:var(--text3)">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <!-- Footer -->
+          <div style="display:flex;align-items:center;justify-content:flex-end;padding:6px 12px;border-top:1px solid var(--border);background:var(--bg3);flex-shrink:0">
+            <div id="lv-record-count" style="font-size:10px;color:var(--text3);font-family:var(--mono)">0 items</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ===== OVERTIME PAGE ===== -->
+      <div id="page-overtime" class="tab-panel">
+
+        <!-- Compact top bar -->
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:linear-gradient(135deg,#fff 60%,#f0f7f3 100%);border-bottom:2px solid var(--border);flex-shrink:0;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.05)">
+          <div>
+            <div style="font-family:var(--display);font-size:15px;font-weight:800;letter-spacing:-.3px;color:var(--text)">Overtime Filing</div>
+            <div style="font-size:10px;color:var(--text3)">File overtime work for approval</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn btn-ghost btn-sm" style="font-size:11px;padding:5px 10px" onclick="document.getElementById('ot-date').value='';document.getElementById('ot-start').value='';document.getElementById('ot-end').value='';document.getElementById('ot-hours').value='';document.getElementById('ot-reason').value=''">✖ Clear</button>
+            <button class="btn btn-success btn-sm" style="font-size:11px;padding:5px 12px" onclick="submitOT()">✔ Submit</button>
+          </div>
+        </div>
+
+        <!-- Horizontal form bar -->
+        <div style="background:var(--card);border-bottom:1px solid var(--border);flex-shrink:0;padding:8px 16px;display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">
+          <!-- Date -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:140px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Date</label>
+            <input type="date" class="input" id="ot-date" onchange="onOTDateChange()" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+          <!-- Shift End (OT Start) — read-only, auto from shift -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:130px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">OT Start <span style="text-transform:none;font-weight:400">(shift end)</span></label>
+            <input type="time" class="input" id="ot-start" readonly style="height:30px;padding:0 8px;font-size:12px;background:var(--bg3);color:var(--accent);font-family:var(--mono);font-weight:600;cursor:default">
+          </div>
+          <!-- OT End — user picks this -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:130px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">OT End Time</label>
+            <input type="time" class="input" id="ot-end" onchange="calcOTHours()" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+          <!-- Total Hours pill — auto calculated -->
+          <div style="display:flex;align-items:center;gap:6px;padding:0 10px;height:30px;background:var(--green-bg);border:1px solid rgba(26,107,58,.2);border-radius:var(--r);font-size:11px;color:var(--accent);font-family:var(--mono);white-space:nowrap;align-self:flex-end;flex-shrink:0">
+            ⏱ <input type="text" id="ot-hours" readonly placeholder="0.00 hrs" style="background:transparent;border:none;outline:none;font-family:var(--mono);font-size:12px;font-weight:700;color:var(--accent);width:70px">
+          </div>
+          <!-- Reason -->
+          <div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:180px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Reason / Nature of Work</label>
+            <input type="text" class="input" id="ot-reason" placeholder="Describe the overtime work…" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+        </div>
+
+        <!-- Table card — fills remaining space -->
+        <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--card)">
+          <!-- Toolbar -->
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--bg3);flex-shrink:0;gap:8px">
+            <span style="font-size:11px;font-weight:600;color:var(--text)">⏰ My OT History</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <select class="input" id="ot-status-filter" style="height:26px;padding:0 6px;font-size:11px;width:130px" onchange="loadMyRequests('overtime','ot-list')">
+                <option value="">All Records</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+          <!-- Scrollable table -->
+          <div style="flex:1;overflow:auto">
+            <table style="width:100%;font-size:11px;border-collapse:collapse">
+              <thead style="position:sticky;top:0;z-index:5">
+                <tr style="background:linear-gradient(to bottom,#f0f2f5,#e8ebf0)">
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Date</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">OT Start</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">OT End</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Hours</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Reason</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Status</th>
+                </tr>
+              </thead>
+              <tbody id="ot-list">
+                <tr><td colspan="6" style="text-align:center;padding:36px;color:var(--text3)">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <!-- Footer -->
+          <div style="display:flex;align-items:center;justify-content:flex-end;padding:6px 12px;border-top:1px solid var(--border);background:var(--bg3);flex-shrink:0">
+            <div id="ot-record-count" style="font-size:10px;color:var(--text3);font-family:var(--mono)">0 items</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ===== UNDERTIME PAGE ===== -->
+      <div id="page-undertime" class="tab-panel">
+
+        <!-- Compact top bar -->
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:linear-gradient(135deg,#fff 60%,#f0f7f3 100%);border-bottom:2px solid var(--border);flex-shrink:0;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.05)">
+          <div>
+            <div style="font-family:var(--display);font-size:15px;font-weight:800;letter-spacing:-.3px;color:var(--text)">Undertime Filing</div>
+            <div style="font-size:10px;color:var(--text3)">File an authorized early departure</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button class="btn btn-ghost btn-sm" style="font-size:11px;padding:5px 10px" onclick="document.getElementById('ut-date').value='';document.getElementById('ut-time').value='';document.getElementById('ut-reason').value=''">✖ Clear</button>
+            <button class="btn btn-success btn-sm" style="font-size:11px;padding:5px 12px" onclick="submitUndertime()">✔ Submit</button>
+          </div>
+        </div>
+
+        <!-- Horizontal form bar -->
+        <div style="background:var(--card);border-bottom:1px solid var(--border);flex-shrink:0;padding:8px 16px;display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap">
+          <!-- Date -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:140px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Date</label>
+            <input type="date" class="input" id="ut-date" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+          <!-- Time Left Early -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:140px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Time Left Early</label>
+            <input type="time" class="input" id="ut-time" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+          <!-- Reason -->
+          <div style="display:flex;flex-direction:column;gap:3px;flex:2;min-width:200px">
+            <label style="font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600">Reason <span style="text-transform:none;font-weight:400;color:var(--text3)">(optional)</span></label>
+            <input type="text" class="input" id="ut-reason" placeholder="Reason for early departure…" style="height:30px;padding:0 8px;font-size:12px">
+          </div>
+        </div>
+
+        <!-- Table card — fills remaining space -->
+        <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--card)">
+          <!-- Toolbar -->
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--bg3);flex-shrink:0;gap:8px">
+            <span style="font-size:11px;font-weight:600;color:var(--text)">⬅ My Undertime History</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <select class="input" id="ut-status-filter" style="height:26px;padding:0 6px;font-size:11px;width:130px" onchange="loadMyRequests('undertime','ut-list')">
+                <option value="">All Records</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+          <!-- Scrollable table -->
+          <div style="flex:1;overflow:auto">
+            <table style="width:100%;font-size:11px;border-collapse:collapse">
+              <thead style="position:sticky;top:0;z-index:5">
+                <tr style="background:linear-gradient(to bottom,#f0f2f5,#e8ebf0)">
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Date</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Time Left Early</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Reason</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Status</th>
+                </tr>
+              </thead>
+              <tbody id="ut-list">
+                <tr><td colspan="4" style="text-align:center;padding:36px;color:var(--text3)">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <!-- Footer -->
+          <div style="display:flex;align-items:center;justify-content:flex-end;padding:6px 12px;border-top:1px solid var(--border);background:var(--bg3);flex-shrink:0">
+            <div id="ut-record-count" style="font-size:10px;color:var(--text3);font-family:var(--mono)">0 items</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ===== TEAM TIMESHEETS PAGE (MANAGER) ===== -->
+      <div id="page-all-timesheet" class="tab-panel">
+        <div class="team-ts-page">
+          <div class="team-ts-hero">
+            <div style="display:flex;align-items:center;gap:14px">
+              <div style="width:42px;height:42px;border-radius:10px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;box-shadow:0 3px 10px rgba(26,107,58,.3)">📋</div>
+              <div>
+                <div class="team-ts-title">Team <span>Timesheets</span></div>
+                <div class="team-ts-sub">Manager/Admin view for reviewing all employee attendance records in the selected period.</div>
+              </div>
+            </div>
+            <div class="team-ts-badge">👥 Team View</div>
+          </div>
+
+          <div class="team-ts-toolbar">
+            <div class="team-ts-tools-left">
+              <div style="position:relative;display:flex;align-items:center">
+                <span style="position:absolute;left:10px;color:var(--text3);font-size:13px;pointer-events:none">🔍</span>
+                <input type="text" class="input" id="ts-search" placeholder="Search employee name or ID..." style="width:260px;padding-left:32px" oninput="filterAllTimesheets()">
+              </div>
+              <select class="input" id="ts-status-filter" style="width:150px" onchange="allTsPage=1;filterAllTimesheets()">
+                <option value="">All Status</option>
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="absent">Absent</option>
+                <option value="leave">Leave</option>
+                <option value="nodata">No Data</option>
+              </select>
+            </div>
+            <div class="team-ts-tools-right">
+              <button class="btn btn-ghost btn-sm" onclick="allTsPage=1;filterAllTimesheets()" style="gap:5px">↻ Refresh</button>
+              <button class="btn btn-primary btn-sm" onclick="exportAllCSV()" style="gap:5px;box-shadow:0 2px 8px rgba(26,107,58,.25)">⬇ Export CSV</button>
+            </div>
+          </div>
+
+          <div class="team-ts-table-card">
+            <div class="tbl-wrap">
+              <table id="all-ts-table">
+                <thead><tr>
+                  <th>Employee</th><th style="width:20px"></th><th>Date</th><th>Shift</th>
+                  <th>In</th><th>Noon Out</th><th>Noon In</th><th>Snack Out</th><th>Snack In</th><th>Out</th>
+                  <th>Reg Hrs</th><th>Total Hrs</th><th>Excess Hrs</th><th>Late</th><th>UT</th><th>OT</th>
+                  <th>Abs.</th><th>Leave</th><th>Lv Days</th><th>App</th>
+                </tr></thead>
+                <tbody id="all-ts-body"><tr><td colspan="20" style="text-align:center;padding:32px;color:var(--text3)">Loading...</td></tr></tbody>
+              </table>
+            </div>
+            <div class="pagination" id="all-ts-pagination"></div>
+          </div>
+        </div>
+      </div>
+
+      
+<!-- ===== APPROVALS PAGE ===== -->
+      <div id="page-approvals" class="tab-panel">
+
+        <!-- Compact top bar -->
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;background:linear-gradient(135deg,#fff 60%,#f0f7f3 100%);border-bottom:2px solid var(--border);flex-shrink:0;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.05)">
+          <div>
+            <div style="font-family:var(--display);font-size:15px;font-weight:800;letter-spacing:-.3px;color:var(--text)">Approval Center</div>
+            <div style="font-size:10px;color:var(--text3)">Review and approve employee requests</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <select class="input" id="req-filter-type" style="height:28px;padding:0 8px;font-size:12px;width:160px" onchange="loadAllRequests()">
+              <option value="">All Types</option>
+              <option value="time_correction">Time Correction</option>
+              <option value="shift_change">Shift Change</option>
+              <option value="leave">Leave</option>
+              <option value="overtime">Overtime</option>
+              <option value="undertime">Undertime</option>
+            </select>
+            <select class="input" id="req-filter-status" style="height:28px;padding:0 8px;font-size:12px;width:130px" onchange="loadAllRequests()">
+              <option value="" selected>All Status</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="recalled">Recalled</option>
+              
+            </select>
+          </div>
+        </div>
+
+        <!-- Table card — fills remaining space -->
+        <div style="flex:1;display:flex;flex-direction:column;overflow:hidden;background:var(--card)">
+          <!-- Scrollable table -->
+          <div style="flex:1;overflow:auto">
+            <table style="width:100%;font-size:11px;border-collapse:collapse">
+              <thead style="position:sticky;top:0;z-index:5">
+                <tr style="background:linear-gradient(to bottom,#f0f2f5,#e8ebf0)">
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Type</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Employee</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Details</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Reason</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:left;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Submitted</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Status</th>
+                  <th style="padding:7px 10px;border-bottom:2px solid var(--border2);text-align:center;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);font-weight:600;white-space:nowrap">Actions</th>
+                </tr>
+              </thead>
+              <div id="batch-toolbar" class="batch-toolbar hidden"><div class="batch-toolbar-inner"><label class="batch-select-all-label"><input type="checkbox" id="batch-select-all" onchange="toggleBatchSelectAll(this)"> <span id="batch-count">0 selected</span></label><div class="batch-actions"><button class="btn btn-sm btn-green" onclick="batchApprove()">Approve Selected</button><button class="btn btn-sm btn-red" onclick="batchReject()">Reject Selected</button><button class="btn btn-sm btn-ghost" onclick="clearBatchSelection()">Clear</button></div></div></div>
+<tbody id="approval-list">
+                <tr><td colspan="7" style="text-align:center;padding:36px;color:var(--text3)">Loading requests…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <!-- Footer -->
+          <div style="display:flex;align-items:center;justify-content:flex-end;padding:6px 12px;border-top:1px solid var(--border);background:var(--bg3);flex-shrink:0">
+            <div id="approval-record-count" style="font-size:10px;color:var(--text3);font-family:var(--mono)">0 items</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ===== EMPLOYEES PAGE ===== -->
+      <div id="page-employees" class="tab-panel">
+        <div class="flex ai-c jc-sb mb12">
+          <div><div class="page-title">Employee Management</div><div class="page-sub">All employee records — uploaded or manually added</div></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="text" class="input" id="emp-search" placeholder="🔍 Search name, ID, dept…" style="width:220px;height:34px;padding:0 12px;font-size:13px" oninput="filterEmployeeTable()">
+            <select class="input" id="emp-status-filter" style="height:34px;padding:0 10px;font-size:13px;width:130px" onchange="filterEmployeeTable()">
+              <option value="">All Status</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" onclick="exportEmployeesCSV()" style="gap:5px">⬇ CSV</button>
+            <button class="btn btn-ghost btn-sm" onclick="showImportEmpModal()" style="gap:6px">📥 Import</button>
+            <button class="btn btn-primary btn-sm" onclick="showAddEmployeeModal()">+ Add Employee</button>
+          </div>
+        </div>
+
+        <!-- Column group toggles -->
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+          <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--text3);margin-right:4px">Show columns:</span>
+          <label class="emp-col-toggle"><input type="checkbox" checked onchange="toggleEmpColGroup('personal')"> Personal</label>
+          <label class="emp-col-toggle"><input type="checkbox" checked onchange="toggleEmpColGroup('contact')"> Contact</label>
+          <label class="emp-col-toggle"><input type="checkbox" checked onchange="toggleEmpColGroup('govids')"> Gov IDs</label>
+          <label class="emp-col-toggle"><input type="checkbox" checked onchange="toggleEmpColGroup('employment')"> Employment</label>
+          <label class="emp-col-toggle"><input type="checkbox" checked onchange="toggleEmpColGroup('benefits')"> Benefits & Salary</label>
+        </div>
+
+        <div class="tbl-wrap" style="max-height:calc(100vh - 230px)">
+          <table id="employees-full-table">
+            <thead>
+              <tr>
+                <!-- Core -->
+                <th style="position:sticky;left:0;z-index:3;background:var(--bg3);min-width:200px">Employee</th>
+                <th>Emp ID</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Status</th>
+                <!-- Personal -->
+                <th class="emp-col-personal">Date of Birth</th>
+                <th class="emp-col-personal">Age</th>
+                <th class="emp-col-personal">Sex</th>
+                <th class="emp-col-personal">Civil Status</th>
+                <th class="emp-col-personal">Nationality</th>
+                <th class="emp-col-personal">Religion</th>
+                <th class="emp-col-personal">Blood Type</th>
+                <th class="emp-col-personal">Spouse (First)</th>
+                <th class="emp-col-personal">Spouse (Last)</th>
+                <th class="emp-col-personal">Children</th>
+                <!-- Contact -->
+                <th class="emp-col-contact">Street</th>
+                <th class="emp-col-contact">City</th>
+                <th class="emp-col-contact">Province</th>
+                <th class="emp-col-contact">ZIP</th>
+                <th class="emp-col-contact">Phone</th>
+                <th class="emp-col-contact">Emergency Name</th>
+                <th class="emp-col-contact">Emergency #</th>
+                <th class="emp-col-contact">Emergency Rel.</th>
+                <!-- Gov IDs -->
+                <th class="emp-col-govids">SSS</th>
+                <th class="emp-col-govids">PhilHealth</th>
+                <th class="emp-col-govids">Pag-IBIG</th>
+                <th class="emp-col-govids">TIN</th>
+                <!-- Employment -->
+                <th class="emp-col-employment">Position</th>
+                <th class="emp-col-employment">Department</th>
+                <th class="emp-col-employment">Emp. Type</th>
+                <th class="emp-col-employment">Date Hired</th>
+                <th class="emp-col-employment">Service</th>
+                <th class="emp-col-employment">Shift</th>
+                <th class="emp-col-employment">Rest Days</th>
+                <!-- Benefits -->
+                <th class="emp-col-benefits">VL</th>
+                <th class="emp-col-benefits">ML</th>
+                <th class="emp-col-benefits">SL</th>
+                <th class="emp-col-benefits">EL</th>
+                <th class="emp-col-benefits">Salary</th>
+                <th class="emp-col-benefits">Pay Freq</th>
+                <!-- Actions -->
+                <th style="position:sticky;right:0;z-index:3;background:var(--bg3)">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="employees-body"><tr><td colspan="40" style="text-align:center;padding:32px;color:var(--text3)">Loading...</td></tr></tbody>
+          </table>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 4px 0">
+          <div id="emp-record-count" style="font-size:11px;color:var(--text3);font-family:var(--mono)">0 employees</div>
+          <div id="emp-scope-notice" class="hidden" style="font-size:11px;color:var(--accent);background:var(--accent-light);border:1px solid rgba(29,92,56,.2);border-radius:99px;padding:2px 10px;font-weight:600">&#128100; Showing only your assigned employees</div>
+        </div>
+      </div>
+
+      
+      <!-- ===== HOLIDAY SETUP PAGE (MANAGER) — RESTORED ENHANCED v45 ===== -->
+      <div id="page-holidays" class="tab-panel">
+        <div class="hol45-page">
+          <div class="hol45-topbar">
+            <div><div class="page-title">Holiday Setup</div><div class="page-sub">Admin-maintained holidays apply to every employee timesheet. Update audit columns are enabled.</div></div>
+            <div class="hol45-actions"><span class="hol45-chip" id="hol45-total-chip">TOTAL&nbsp; <b>0</b></span><span class="hol45-chip" id="hol45-sh-chip">SH&nbsp; <b>0</b></span><span class="hol45-chip" id="hol45-lh-chip">LH&nbsp; <b>0</b></span><button class="btn btn-ghost btn-sm" onclick="clearHolidayFormV45()">✕ Clear</button><button class="btn btn-primary btn-sm" onclick="saveHolidayShift()">✓ Save Holiday</button></div>
+          </div>
+          <div class="hol45-formbar">
+            <div class="hol45-field"><label>Date</label><input type="date" class="input" id="holiday-date" onchange="holidayPreviewV45()"></div>
+            <div class="hol45-field"><label>Holiday Code</label><select class="input" id="holiday-code" onchange="holidayPreviewV45()"><option value="SH">SH — Special Holiday</option><option value="LH">LH — Legal Holiday</option></select></div>
+            <div class="hol45-field"><label>Holiday Name / Remarks</label><input class="input" id="holiday-name" placeholder="Example: Special Non-working Holiday" oninput="holidayPreviewV45()"></div>
+            <div class="hol45-field"><label>Preview</label><div id="holiday-preview-v45" class="hol45-preview">Select a date…</div></div>
+          </div>
+          <div class="hol45-card">
+            <div class="hol45-toolbar"><div class="hol45-title">📅 Holiday History</div><div class="hol45-tools"><input class="input" id="holiday-search" placeholder="Search holiday…" oninput="renderHolidayTableV45()"><select class="input" id="holiday-filter-code" onchange="renderHolidayTableV45()"><option value="">All Codes</option><option value="SH">SH only</option><option value="LH">LH only</option></select><select class="input" id="holiday-filter-year" onchange="renderHolidayTableV45()"><option value="">All Years</option></select><button class="btn btn-ghost btn-sm" onclick="exportHolidayCSVV45()">⬇ Export</button><button class="btn btn-ghost btn-sm" onclick="loadHolidaySetup()">↻ Refresh</button></div></div>
+            <div class="hol45-table-wrap"><table class="hol45-table"><thead><tr><th style="width:120px">Date</th><th style="width:70px">Day</th><th style="width:75px">Code</th><th style="width:130px">Type</th><th>Name / Remarks</th><th style="width:140px">Updated By</th><th style="width:155px">Updated At</th><th style="width:140px;text-align:center">Actions</th></tr></thead><tbody id="holiday-body"><tr><td colspan="8" style="text-align:center;padding:38px;color:var(--text3)">Loading holidays…</td></tr></tbody></table></div>
+            <div class="hol45-footer"><div id="holiday-record-count">0 items</div><div>Updated By and Updated At are restored and saved on every update.</div></div>
+          </div>
+        </div>
+      </div>
+
+
+        <!-- ===== SHIFT CODES PAGE (MANAGER) — RESTORED ENHANCED v45 ===== -->
+        <div id="page-shift-codes" class="tab-panel">
+          <div class="sc45-page">
+            <div class="sc45-topbar"><div><div class="page-title">Shift Codes</div><div class="page-sub">Define shift codes, schedules, break rules, and shift types. Update audit columns are enabled.</div></div><div class="sc45-actions"><span class="sc45-chip" id="sc45-total-chip">TOTAL&nbsp; <b>0</b></span><span class="sc45-chip" id="sc45-regular-chip">REG&nbsp; <b>0</b></span><span class="sc45-chip" id="sc45-night-chip">NIGHT&nbsp; <b>0</b></span><button class="btn btn-ghost btn-sm" onclick="seedDefaultShiftCodesV45()">★ Load Defaults</button><button class="btn btn-ghost btn-sm" onclick="exportShiftCodesCSVV45()">⬇ Export</button><button class="btn btn-primary btn-sm" onclick="openShiftCodeModal()">+ Add Shift Code</button></div></div>
+            <div class="sc45-note"><b>Default templates:</b> 0800A, 0830A, 0900A, 1000A, 2200N, RD, HOL. Updated By and Updated At are restored.</div>
+            <div class="sc45-toolbar"><input class="input" id="sc45-search" placeholder="Search code, name, time, remarks…" oninput="renderShiftCodesTableV45()"><select class="input" id="sc45-type-filter" onchange="renderShiftCodesTableV45()"><option value="">All Types</option><option value="regular">Regular</option><option value="night">Night Differential</option><option value="extended">Extended / Split</option><option value="non-working">Non-Working</option></select><select class="input" id="sc45-sort" onchange="renderShiftCodesTableV45()"><option value="code">Sort by Code</option><option value="start">Sort by Start</option><option value="hours">Sort by Work Hours</option><option value="updated">Sort by Updated</option><option value="type">Sort by Type</option></select><button class="btn btn-ghost btn-sm" onclick="loadShiftCodes()">↻ Refresh</button></div>
+            <div class="sc45-card"><div class="sc45-table-wrap"><table class="sc45-table"><thead><tr><th style="width:100px">Code</th><th>Name / Description</th><th style="width:150px">Schedule</th><th style="width:80px">Break</th><th style="width:90px">Work Hrs</th><th style="width:130px">Type</th><th style="width:160px">Remarks</th><th style="width:140px">Updated By</th><th style="width:155px">Updated At</th><th style="width:140px;text-align:center">Actions</th></tr></thead><tbody id="shift-codes-body"><tr><td colspan="10" style="text-align:center;padding:38px;color:var(--text3)">Loading shift codes…</td></tr></tbody></table></div><div class="sc45-footer"><div id="shift-code-record-count">0 items</div><div>Updated By and Updated At are restored and saved on every update.</div></div></div>
+          </div>
+        </div>
+
+<!-- ===== FACE RECOGNITION KIOSK PAGE (MANAGER) ===== -->
+      <div id="page-kiosk" class="tab-panel">
+        <div class="page-title mb4">Face Recognition Kiosk</div>
+        <div class="page-sub mb24">Enroll faces and run attendance scanning</div>
+        <div style="display:flex;gap:24px;flex-wrap:wrap">
+          <div class="card" style="flex:1;min-width:320px"><div class="card-header"><div style="font-weight:600">&#128100; Face Enrollment</div></div><div class="card-body">
+              <div class="form-row"><label>Select Employee</label><select id="fk-enroll-emp" class="input"><option value="">-- select --</option></select></div>
+              <div style="position:relative;border-radius:var(--r);overflow:hidden;margin:12px 0;min-height:200px;background:#111;display:flex;align-items:center;justify-content:center"><video id="fk-enroll-video" autoplay muted playsinline style="width:100%;object-fit:cover;display:none"></video><canvas id="fk-enroll-canvas" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none"></canvas><div id="fk-enroll-ph" style="text-align:center;color:#aaa;padding:20px"><div style="font-size:40px">&#128247;</div><div style="font-size:12px;margin-top:6px">Camera for enrollment</div></div></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" id="fk-enroll-start" onclick="startFaceEnroll()">&#9654; Start Camera</button><button class="btn btn-accent" id="fk-enroll-capture" onclick="captureFaceEnroll()" style="display:none">&#128248; Capture &amp; Save</button><button class="btn btn-ghost" id="fk-enroll-stop" onclick="stopFaceEnroll()" style="display:none">&#9632; Stop</button></div>
+              <div id="fk-enroll-msg" style="margin-top:10px;font-size:12px;min-height:18px"></div>
+          </div></div>
+          <div class="card" style="flex:1;min-width:320px"><div class="card-header"><div style="font-weight:600">&#128247; Live Face Scanner</div></div><div class="card-body">
+              <div class="form-row"><label>Log Type</label><select id="fk-scan-type" class="input"><option value="timeIn">Time In</option><option value="noonOut">Noon Out</option><option value="noonIn">Noon In</option><option value="snackBreakOut">Snack Out</option><option value="snackBreakIn">Snack In</option><option value="timeOut">Time Out</option></select></div>
+              <div style="position:relative;border-radius:var(--r);overflow:hidden;margin:12px 0;min-height:200px;background:#111;display:flex;align-items:center;justify-content:center"><video id="fk-scan-video" autoplay muted playsinline style="width:100%;object-fit:cover;display:none"></video><canvas id="fk-scan-canvas" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none"></canvas><div id="fk-scan-ph" style="text-align:center;color:#aaa;padding:20px"><div style="font-size:40px">&#128100;</div><div style="font-size:12px;margin-top:6px">Scanner</div></div></div>
+              <div id="fk-scan-conf" style="display:none;margin-bottom:8px"><div style="display:flex;justify-content:space-between;font-size:10px;margin-bottom:3px"><span>Confidence</span><span id="fk-scan-pct">0%</span></div><div style="height:5px;background:var(--bg3);border-radius:4px;overflow:hidden"><div id="fk-scan-fill" style="height:100%;width:0%;background:var(--accent);border-radius:4px;transition:width .3s"></div></div></div>
+              <div style="display:flex;gap:8px"><button class="btn btn-primary" id="fk-scan-start" onclick="startFaceKiosk()">&#9654; Start</button><button class="btn btn-ghost" id="fk-scan-stop" onclick="stopFaceKiosk()" style="display:none">&#9632; Stop</button></div>
+              <div id="fk-scan-result" style="margin-top:12px;text-align:center;display:none"><div id="fk-scan-name" style="font-weight:700;font-size:18px"></div><div id="fk-scan-time" style="font-family:var(--mono);font-size:22px;color:var(--accent)"></div><div id="fk-scan-msg" style="font-size:12px;color:var(--text2)"></div></div>
+          </div></div>
+        </div>
+        <div class="card mt16"><div class="card-header"><div style="font-weight:600">Enrolled Faces</div><button class="btn btn-ghost btn-sm" onclick="loadEnrolledFaces()">&#128260; Refresh</button></div>
+          <div class="card-body p0"><div class="table-wrap"><table class="data-table"><thead><tr><th>Employee</th><th>ID</th><th>Enrolled</th><th>Actions</th></tr></thead><tbody id="fk-enrolled-body"><tr><td colspan="4" style="text-align:center;color:var(--text3)">Click Refresh</td></tr></tbody></table></div></div>
+        </div>
+      </div>
+
+      <!-- ===== REPORTS PAGE ===== -->
+      <div id="page-reports" class="tab-panel">
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:18px">
+          <div>
+            <div class="page-title mb4">Reports</div>
+            <div class="page-sub">Attendance summary and analytics for the selected period</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span id="rpt-period-chip" style="font-size:11px;font-family:var(--mono);color:var(--accent);background:var(--accent-light);border:1px solid rgba(29,92,56,.2);border-radius:99px;padding:3px 10px"></span>
+            <button class="btn btn-ghost btn-sm" onclick="loadReports()">↻ Refresh</button>
+          </div>
+        </div>
+
+        <!-- Enhanced stat cards (6-up) -->
+        <div class="rpt-stats-grid" id="report-stats">
+          <div class="rpt-stat c-neutral">
+            <div class="rpt-stat-label">Total Employees</div>
+            <div class="rpt-stat-val" id="rpt-total"><span class="skeleton" style="width:32px;height:24px">&nbsp;</span></div>
+            <div class="rpt-stat-sub">Active headcount</div>
+          </div>
+          <div class="rpt-stat c-green">
+            <div class="rpt-stat-label">Present Today</div>
+            <div class="rpt-stat-val" id="rpt-present"><span class="skeleton" style="width:32px;height:24px">&nbsp;</span></div>
+            <div class="rpt-stat-sub" id="rpt-present-pct">— % attendance</div>
+          </div>
+          <div class="rpt-stat c-red">
+            <div class="rpt-stat-label">Absent Today</div>
+            <div class="rpt-stat-val" id="rpt-absent"><span class="skeleton" style="width:32px;height:24px">&nbsp;</span></div>
+            <div class="rpt-stat-sub" id="rpt-absent-pct">— % absent</div>
+          </div>
+          <div class="rpt-stat c-blue">
+            <div class="rpt-stat-label">On Leave</div>
+            <div class="rpt-stat-val" id="rpt-leave"><span class="skeleton" style="width:32px;height:24px">&nbsp;</span></div>
+            <div class="rpt-stat-sub">Today</div>
+          </div>
+          <div class="rpt-stat c-amber">
+            <div class="rpt-stat-label">Late Today</div>
+            <div class="rpt-stat-val" id="rpt-late"><span class="skeleton" style="width:32px;height:24px">&nbsp;</span></div>
+            <div class="rpt-stat-sub">Arrived after shift start</div>
+          </div>
+          <div class="rpt-stat c-purple">
+            <div class="rpt-stat-label">OT Hours (Period)</div>
+            <div class="rpt-stat-val" id="rpt-ot-total"><span class="skeleton" style="width:40px;height:24px">&nbsp;</span></div>
+            <div class="rpt-stat-sub">Total approved OT</div>
+          </div>
+        </div>
+
+        <!-- Report table with richer columns -->
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Employee</th>
+                <th style="text-align:center">Present</th>
+                <th style="text-align:center">Absent</th>
+                <th style="text-align:center">Leave</th>
+                <th style="text-align:center">Late (min)</th>
+                <th style="text-align:center">Undertime (h)</th>
+                <th style="text-align:center">OT Hours</th>
+                <th style="text-align:center">Reg Hours</th>
+                <th style="text-align:center">Attendance %</th>
+              </tr>
+            </thead>
+            <tbody id="report-body"><tr><td colspan="9" style="text-align:center;padding:32px;color:var(--text3)"><div class="spinner" style="margin:0 auto 8px"></div>Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      
+      <!-- ===== PAYROLL PAGE (MANAGER) — RESTORED ENHANCED v46 ===== -->
+      <div id="page-payroll" class="tab-panel">
+        <div class="pay46-page">
+          <div class="pay46-topbar">
+            <div class="pay46-titlebox"><div class="page-title">Payroll Management</div><div class="page-sub">Payroll flow: Salary Setup → Send Offer → Acknowledge → Generate Payslip. Update audit columns are enabled.</div></div>
+            <div class="pay46-actions"><span class="pay46-chip" id="pay46-total-chip">TOTAL&nbsp; <b>0</b></span><span class="pay46-chip" id="pay46-ready-chip">READY&nbsp; <b>0</b></span><span class="pay46-chip" id="pay46-missing-chip">MISSING&nbsp; <b>0</b></span><input type="text" class="input" id="payroll-search" placeholder="Search employee..." oninput="filterPayrollList()"><select class="input" id="pay46-status-filter" onchange="filterPayrollList()"><option value="">All Status</option><option value="ready">Ready</option><option value="missing_salary">Missing Salary</option><option value="offer_pending">Offer Pending</option><option value="acknowledged">Acknowledged</option></select><button class="btn btn-ghost btn-sm" onclick="loadPayrollGrid()">↻ Refresh</button><button class="btn btn-ghost btn-sm" onclick="exportPayrollTableCSVV46()">⬇ Export</button><button class="btn btn-primary btn-sm" onclick="openBulkPayslipModal()">⚡ Generate All Payslips</button></div>
+          </div>
+          <div class="pay46-flowbar"><div class="pay46-step"><span>1</span><b>Salary Setup</b><small>Enter salary & deductions</small></div><div class="pay46-line"></div><div class="pay46-step"><span>2</span><b>Send Offer</b><small>Send salary offer</small></div><div class="pay46-line"></div><div class="pay46-step"><span>3</span><b>Acknowledge</b><small>Employee confirms</small></div><div class="pay46-line"></div><div class="pay46-step"><span>4</span><b>Generate Payslip</b><small>Create payslip</small></div></div>
+          <div class="pay46-card"><div class="pay46-table-wrap"><table class="pay46-table"><thead><tr><th style="width:220px">Employee</th><th style="width:115px">Employee ID</th><th style="width:120px">Department</th><th style="width:80px">Shift</th><th style="width:125px">Basic Salary</th><th style="width:115px">Pay Freq</th><th style="width:115px">Allowance</th><th style="width:115px">Deduction</th><th style="width:130px">Payroll Flow</th><th style="width:140px">Updated By</th><th style="width:155px">Updated At</th><th style="width:270px;text-align:center">Actions</th></tr></thead><tbody id="payroll-table-body"><tr><td colspan="12" style="text-align:center;padding:38px;color:var(--text3)">Loading employees…</td></tr></tbody></table></div><div class="pay46-footer"><div id="payroll-record-count">0 items</div><div>Updated By and Updated At are restored from Salary Setup.</div></div></div>
+        </div>
+        <div id="payroll-emp-grid" style="display:none!important"></div>
+      </div>
+
+<!-- ===== MY PAYSLIP PAGE (EMPLOYEE) ===== -->
+      <div id="page-my-payslip" class="tab-panel">
+        <div style="padding:20px 20px 0;margin-bottom:16px">
+          <div class="page-title mb4">My Payslip</div>
+          <div class="page-sub">View and download your generated payslips.</div>
+        </div>
+        <div style="padding:0 20px 40px">
+          <div id="my-payslip-list">
+            <div style="text-align:center;padding:60px;color:var(--text3)">Loading payslips…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== MY SALARY AGREEMENT PAGE (EMPLOYEE) ===== -->
+      <div id="page-my-salary-agreement" class="tab-panel">
+        <div style="padding:20px 20px 0;margin-bottom:16px">
+          <div class="page-title mb4">Salary Agreement</div>
+          <div class="page-sub">Review and acknowledge your salary offer from HR.</div>
+        </div>
+        <div style="padding:0 20px 40px">
+          <div id="my-sal-agreement-content">
+            <div style="text-align:center;padding:60px;color:var(--text3)">Loading…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== SALARY AGREEMENTS PAGE (MANAGER/HR) ===== -->
+      <div id="page-salary-agreements" class="tab-panel">
+        <div style="padding:20px 20px 0">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+            <div>
+              <div class="page-title mb4">Salary Agreements</div>
+              <div class="page-sub">Send salary offers to employees and track acknowledgements.</div>
+            </div>
+          </div>
+        </div>
+        <div style="padding:0 20px 40px">
+          <div id="sal-agreements-list">
+            <div style="text-align:center;padding:60px;color:var(--text3)">Loading…</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /main-content -->
+  </div><!-- /app-body -->
+</div><!-- /app-screen -->
+
+<!-- ====== SEND SALARY OFFER MODAL (HR/Manager) ====== -->
+<div class="modal-overlay hidden" id="sal-offer-modal">
+  <div class="modal" style="width:560px;max-height:92vh">
+    <div class="modal-head">
+      <div class="modal-title">📋 Send Salary Offer</div>
+      <button class="modal-close" onclick="closeModal('sal-offer-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="sal-offer-uid">
+      <div id="sal-offer-emp-banner" style="background:var(--bg3);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;font-size:13px;color:var(--text2)"></div>
+
+      <div class="section-divider" style="margin:0 0 14px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);font-weight:600">Offered Salary</div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>Basic Monthly Salary *</label>
+          <input type="number" class="input" id="offer-basic" placeholder="e.g. 25000" min="0" step="0.01" oninput="computeOfferRates()">
+        </div>
+        <div class="form-row">
+          <label>Pay Frequency</label>
+          <select class="input" id="offer-freq">
+            <option value="semi-monthly">Semi-Monthly</option>
+            <option value="monthly">Monthly</option>
+            <option value="weekly">Weekly</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>Daily Rate <span style="color:var(--text3);font-size:10px">(auto)</span></label>
+          <input type="number" class="input" id="offer-daily" readonly style="background:var(--bg3);color:var(--accent);font-family:var(--mono)">
+        </div>
+        <div class="form-row">
+          <label>Effective Date *</label>
+          <input type="date" class="input" id="offer-effectiveDate">
+        </div>
+      </div>
+      <div id="offer-rate-chip" style="display:none;background:var(--accent-light);border:1px solid var(--accent);border-radius:var(--r);padding:8px 12px;margin-bottom:14px;font-size:12px;color:var(--accent);font-family:var(--mono)"></div>
+
+      <div class="section-divider" style="margin:0 0 14px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);font-weight:600">Offer Details</div>
+      <div class="form-row">
+        <label>Position / Job Title</label>
+        <input class="input" id="offer-position" placeholder="e.g. Accounting Staff">
+      </div>
+      <div class="form-row">
+        <label>Employment Type</label>
+        <select class="input" id="offer-emptype">
+          <option value="Regular">Regular</option>
+          <option value="Probationary">Probationary</option>
+          <option value="Contractual">Contractual</option>
+          <option value="Part-Time">Part-Time</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>Message / Notes to Employee</label>
+        <textarea class="input" id="offer-notes" placeholder="e.g. Please review your salary offer and acknowledge your agreement below." style="min-height:70px"></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('sal-offer-modal')">Cancel</button>
+      <button class="btn btn-primary" id="sal-offer-send-btn" onclick="sendSalaryOffer()">📤 Send Offer to Employee</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SALARY INFO MODAL ====== -->
+<div class="modal-overlay hidden" id="salary-modal">
+  <div class="modal" style="width:580px;max-height:92vh">
+    <div class="modal-head">
+      <div class="modal-title" id="salary-modal-title">💰 Salary Setup</div>
+      <button class="modal-close" onclick="closeModal('salary-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="salary-uid">
+      <div id="salary-emp-banner" style="background:var(--bg3);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;font-size:13px;display:flex;align-items:center;gap:12px">
+        <div class="payroll-emp-avatar" id="salary-emp-avatar">?</div>
+        <div><div style="font-weight:600" id="salary-emp-name">—</div><div style="font-size:11px;color:var(--text3)" id="salary-emp-info">—</div></div>
+      </div>
+
+      <div class="section-divider" style="margin:0 0 14px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);font-weight:600">Basic Pay</div>
+
+      <!-- Salary Input Mode Toggle -->
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:8px 12px">
+        <span style="font-size:11px;color:var(--text2);font-weight:600;text-transform:uppercase;letter-spacing:.5px;flex-shrink:0">Input Mode:</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:var(--text);text-transform:none;letter-spacing:0;font-weight:400;margin:0">
+            <input type="radio" name="sal-mode" id="sal-mode-monthly" value="monthly" checked style="accent-color:var(--accent)" onchange="onSalModeChange()">
+            Enter Monthly → auto Daily
+          </label>
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:var(--text);text-transform:none;letter-spacing:0;font-weight:400;margin:0">
+            <input type="radio" name="sal-mode" id="sal-mode-daily" value="daily" style="accent-color:var(--accent)" onchange="onSalModeChange()">
+            Enter Daily Rate → auto Monthly
+          </label>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <!-- Monthly Salary input (shown in monthly mode, readonly in daily mode) -->
+        <div class="form-row">
+          <label id="sal-basic-label">Basic Monthly Salary *</label>
+          <input type="number" class="input" id="sal-basic" placeholder="0.00" min="0" step="0.01" oninput="computeSalaryRates()">
+        </div>
+        <div class="form-row"><label>Pay Frequency</label>
+          <select class="input" id="sal-freq" onchange="computeSalaryRates()">
+            <option value="semi-monthly">Semi-Monthly (2x/month)</option>
+            <option value="monthly">Monthly (1x/month)</option>
+            <option value="weekly">Weekly</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid">
+        <!-- Daily Rate: editable in daily mode, readonly in monthly mode -->
+        <div class="form-row">
+          <label>Daily Rate <span id="sal-daily-note" style="color:var(--accent);font-size:10px">(auto)</span></label>
+          <input type="number" class="input" id="sal-daily" placeholder="Auto-computed" readonly style="background:var(--bg3);cursor:not-allowed;color:var(--accent);font-family:var(--mono)" oninput="computeSalaryRates()">
+        </div>
+        <div class="form-row"><label>Hourly Rate <span style="color:var(--text3);font-size:10px">(auto)</span></label><input type="number" class="input" id="sal-hourly" placeholder="Auto-computed" readonly style="background:var(--bg3);cursor:not-allowed;color:var(--accent);font-family:var(--mono)"></div>
+      </div>
+      <!-- Info chip showing the computed relationship -->
+      <div id="sal-rate-info" style="display:none;background:var(--accent-light);border:1px solid var(--accent);border-radius:var(--r);padding:8px 12px;margin-bottom:14px;font-size:12px;color:var(--accent);font-family:var(--mono)"></div>
+
+      <div class="section-divider" style="margin:0 0 14px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);font-weight:600">Allowances</div>
+      <div class="form-grid">
+        <div class="form-row"><label>Transportation Allowance</label><input type="number" class="input" id="sal-trans" placeholder="0.00" min="0" step="0.01"></div>
+        <div class="form-row"><label>Meal Allowance</label><input type="number" class="input" id="sal-meal" placeholder="0.00" min="0" step="0.01"></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row"><label>Other Allowances</label><input type="number" class="input" id="sal-other-allow" placeholder="0.00" min="0" step="0.01"></div>
+        <div class="form-row"><label>Other Allowance Label</label><input class="input" id="sal-other-allow-label" placeholder="e.g. Housing, Communication"></div>
+      </div>
+
+      <div class="section-divider" style="margin:0 0 14px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);font-weight:600">Standard Deductions</div>
+      <div class="form-grid">
+        <div class="form-row"><label>SSS Contribution</label><input type="number" class="input" id="sal-sss" placeholder="0.00" min="0" step="0.01"></div>
+        <div class="form-row"><label>PhilHealth Contribution</label><input type="number" class="input" id="sal-philhealth" placeholder="0.00" min="0" step="0.01"></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row"><label>Pag-IBIG Contribution</label><input type="number" class="input" id="sal-pagibig" placeholder="0.00" min="0" step="0.01"></div>
+        <div class="form-row"><label>Withholding Tax</label><input type="number" class="input" id="sal-tax" placeholder="0.00" min="0" step="0.01"></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row"><label>Other Deductions</label><input type="number" class="input" id="sal-other-ded" placeholder="0.00" min="0" step="0.01"></div>
+        <div class="form-row"><label>Other Deduction Label</label><input class="input" id="sal-other-ded-label" placeholder="e.g. Loan, Cash Advance"></div>
+      </div>
+
+      <div class="section-divider" style="margin:0 0 14px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);font-weight:600">OT / Late / Absence Rates</div>
+      <div class="form-grid">
+        <div class="form-row"><label>OT Rate Multiplier</label>
+          <select class="input" id="sal-ot-rate">
+            <option value="1.25">1.25x (Standard)</option>
+            <option value="1.30">1.30x</option>
+            <option value="1.50">1.50x</option>
+          </select>
+        </div>
+        <div class="form-row"><label>Night Diff Rate Multiplier</label>
+          <select class="input" id="sal-nd-rate">
+            <option value="1.10">1.10x (Standard)</option>
+            <option value="1.25">1.25x</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('salary-modal')">Cancel</button>
+      <button class="btn btn-primary" id="sal-save-btn" onclick="saveSalaryInfo()">💾 Save Salary Setup</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== ADMIN PAYSLIP HISTORY MODAL ====== -->
+<div class="modal-overlay hidden" id="admin-payslip-history-modal">
+  <div class="modal" style="width:620px;max-height:92vh">
+    <div class="modal-head">
+      <div class="modal-title">📋 Payslip History</div>
+      <button class="modal-close" onclick="closeModal('admin-payslip-history-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="admin-payslip-history-emp" style="background:var(--bg3);border-radius:var(--r);padding:10px 14px;margin-bottom:14px;font-size:13px;color:var(--text2);font-weight:600"></div>
+      <div id="admin-payslip-history-list">
+        <div style="text-align:center;padding:40px;color:var(--text3)">Loading…</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('admin-payslip-history-modal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== BULK PAYSLIP MODAL ====== -->
+<div class="modal-overlay hidden" id="bulk-payslip-modal">
+  <div class="modal" style="width:560px;max-height:92vh">
+    <div class="modal-head">
+      <div class="modal-title">⚡ Generate All Payslips</div>
+      <button class="modal-close" onclick="closeModal('bulk-payslip-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="background:var(--amber-bg);border:1px solid var(--amber);border-radius:var(--r);padding:10px 14px;font-size:12px;color:var(--amber);margin-bottom:14px">
+        <b>Note:</b> This will generate payslips for all employees who have salary configured for the selected pay period. Employees missing salary setup will be skipped.
+      </div>
+      <div class="form-grid">
+        <div class="form-row"><label>Pay Period Start *</label><input type="date" class="input" id="bulk-ps-start"></div>
+        <div class="form-row"><label>Pay Period End *</label><input type="date" class="input" id="bulk-ps-end"></div>
+      </div>
+      <div class="form-row"><label>Payslip Remarks / Notes</label><textarea class="input" id="bulk-ps-remarks" placeholder="e.g. Regular payslip — May 6–20, 2026" style="min-height:54px"></textarea></div>
+      <div id="bulk-ps-progress" style="display:none;margin-top:12px">
+        <div style="font-size:12px;color:var(--text2);margin-bottom:6px" id="bulk-ps-status">Preparing…</div>
+        <div style="background:var(--bg3);border-radius:99px;height:8px;overflow:hidden">
+          <div id="bulk-ps-bar" style="height:100%;width:0%;background:var(--accent);border-radius:99px;transition:width .3s ease"></div>
+        </div>
+        <div id="bulk-ps-log" style="margin-top:10px;max-height:160px;overflow-y:auto;font-size:11px;font-family:var(--mono);color:var(--text2);background:var(--bg3);border-radius:var(--r);padding:8px 10px;line-height:1.8"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('bulk-payslip-modal')">Cancel</button>
+      <button class="btn btn-primary" id="bulk-ps-btn" onclick="runBulkPayslipGeneration()">⚡ Generate All</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== GENERATE PAYSLIP MODAL ====== -->
+<div class="modal-overlay hidden" id="gen-payslip-modal">
+  <div class="modal" style="width:540px">
+    <div class="modal-head">
+      <div class="modal-title">📄 Generate Payslip</div>
+      <button class="modal-close" onclick="closeModal('gen-payslip-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="gen-payslip-uid">
+      <div id="gen-payslip-emp-info" style="background:var(--bg3);border-radius:var(--r);padding:12px 14px;margin-bottom:16px;font-size:13px;color:var(--text2)"></div>
+      <div class="form-grid">
+        <div class="form-row"><label>Pay Period Start *</label><input type="date" class="input" id="gen-ps-start"></div>
+        <div class="form-row"><label>Pay Period End *</label><input type="date" class="input" id="gen-ps-end"></div>
+      </div>
+      <div class="form-row"><label>Payslip Remarks / Notes</label><textarea class="input" id="gen-ps-remarks" placeholder="e.g. Regular payslip for the period" style="min-height:60px"></textarea></div>
+      <div id="gen-payslip-preview" style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:14px;font-size:12px;color:var(--text2);margin-top:4px;display:none">
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);margin-bottom:8px">Preview Computation</div>
+        <div id="gen-payslip-preview-content"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost btn-sm" onclick="previewPayslipComputation()">🔍 Preview</button>
+      <button class="btn btn-ghost" onclick="closeModal('gen-payslip-modal')">Cancel</button>
+      <button class="btn btn-primary" id="gen-ps-btn" onclick="generatePayslip()">⚡ Generate & Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== VIEW PAYSLIP MODAL ====== -->
+<div class="modal-overlay hidden" id="payslip-modal">
+  <div class="modal" style="width:720px;max-height:95vh">
+    <div class="modal-head">
+      <div class="modal-title">Payslip</div>
+      <button class="modal-close" onclick="closeModal('payslip-modal')">✕</button>
+    </div>
+    <div class="modal-body" id="payslip-modal-body" style="padding:16px;background:var(--bg3)">
+      <!-- Payslip paper rendered here -->
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('payslip-modal')">Close</button>
+      <button class="btn btn-primary" onclick="printPayslip()">🖨 Print Payslip</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== ADD EMPLOYEE MODAL ====== -->
+<link rel="stylesheet" href="style.css">
+
+<div class="modal-overlay hidden" id="add-emp-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title">➕ Add New Employee</div>
+      <button class="modal-close" onclick="closeModal('add-emp-modal')">✕</button>
+    </div>
+
+    <!-- Step Tabs -->
+    <div class="step-tabs" id="add-emp-step-tabs">
+      <button class="step-tab active" onclick="gotoEmpStep(0)">① Personal</button>
+      <button class="step-tab" onclick="gotoEmpStep(1)">② Contact</button>
+      <button class="step-tab" onclick="gotoEmpStep(2)">③ Employment</button>
+      <button class="step-tab" onclick="gotoEmpStep(3)">④ Benefits</button>
+      <button class="step-tab" onclick="gotoEmpStep(4)">⑤ Permissions</button>
+    </div>
+
+    <div class="modal-body" style="padding:16px 20px">
+
+      <!-- ===== STEP 1: PERSONAL INFO ===== -->
+      <div class="step-panel active" id="emp-step-0">
+        <div class="section-divider">Full Name</div>
+        <div class="form-grid">
+          <div class="form-row"><label>First Name *</label><input class="input" id="emp-fname" placeholder="Juan"></div>
+          <div class="form-row"><label>Middle Name</label><input class="input" id="emp-mname" placeholder="Santos"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Family Name (Last Name) *</label><input class="input" id="emp-lname" placeholder="Dela Cruz"></div>
+          <div class="form-row"><label>Suffix</label>
+            <select class="input" id="emp-suffix">
+              <option value="">— None —</option>
+              <option>Jr.</option><option>Sr.</option><option>II</option><option>III</option><option>IV</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-divider">Demographics</div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label>Date of Birth *</label>
+            <input type="date" class="input" id="emp-bday" onchange="computeAge()">
+            <div style="margin-top:5px;font-size:11px;color:var(--text3)">Age: <span class="age-display" id="emp-age-display">—</span></div>
+          </div>
+          <div class="form-row"><label>Sex *</label>
+            <select class="input" id="emp-sex">
+              <option value="">— Select —</option>
+              <option>Male</option><option>Female</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Civil / Marital Status *</label>
+            <select class="input" id="emp-civil" onchange="onCivilChange()">
+              <option value="">— Select —</option>
+              <option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option><option>Divorced</option>
+            </select>
+          </div>
+          <div class="form-row"><label>Nationality</label><input class="input" id="emp-nationality" placeholder="Filipino"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Religion</label><input class="input" id="emp-religion" placeholder="Roman Catholic"></div>
+          <div class="form-row"><label>Blood Type</label>
+            <select class="input" id="emp-bloodtype">
+              <option value="">— Select —</option>
+              <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- MARRIED SECTION -->
+        <div id="married-section">
+          <div class="section-divider">Spouse / Partner Information</div>
+          <div class="form-grid">
+            <div class="form-row"><label>Spouse First Name</label><input class="input" id="emp-spouse-fname" placeholder="Maria"></div>
+            <div class="form-row"><label>Spouse Middle Name</label><input class="input" id="emp-spouse-mname" placeholder="Santos"></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-row"><label>Spouse Family Name</label><input class="input" id="emp-spouse-lname" placeholder="Dela Cruz"></div>
+            <div class="form-row"><label>Spouse Date of Birth</label><input type="date" class="input" id="emp-spouse-bday"></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-row"><label>Spouse Occupation</label><input class="input" id="emp-spouse-occ" placeholder="Nurse, Teacher…"></div>
+            <div class="form-row"><label>Spouse Employer</label><input class="input" id="emp-spouse-employer" placeholder="Company name"></div>
+          </div>
+          <div class="form-row"><label>No. of Dependent Children</label><input type="number" class="input" id="emp-children" value="0" min="0"></div>
+        </div>
+      </div>
+
+      <!-- ===== STEP 2: CONTACT / ADDRESS ===== -->
+      <div class="step-panel" id="emp-step-1">
+        <div class="section-divider">Home Address</div>
+        <div class="form-row"><label>House / Unit No. &amp; Street</label><input class="input" id="emp-street" placeholder="123 Rizal Street, Brgy. San Miguel"></div>
+        <div class="form-grid">
+          <div class="form-row"><label>City / Municipality</label><input class="input" id="emp-city" placeholder="Cebu City"></div>
+          <div class="form-row"><label>Province</label><input class="input" id="emp-province" placeholder="Cebu"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Region</label><input class="input" id="emp-region" placeholder="Region VII"></div>
+          <div class="form-row"><label>ZIP Code</label><input class="input" id="emp-zip" placeholder="6000"></div>
+        </div>
+
+        <div class="section-divider">Contact Details</div>
+        <div class="form-grid">
+          <div class="form-row"><label>Mobile / Phone No.</label><input class="input" id="emp-phone" placeholder="09XX XXX XXXX"></div>
+          <div class="form-row"><label>Emergency Contact Name</label><input class="input" id="emp-emergency-name" placeholder="Maria Dela Cruz"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Emergency Contact No.</label><input class="input" id="emp-emergency-no" placeholder="09XX XXX XXXX"></div>
+          <div class="form-row"><label>Relationship to Emergency Contact</label><input class="input" id="emp-emergency-rel" placeholder="Spouse, Parent, Sibling…"></div>
+        </div>
+
+        <div class="section-divider">Government IDs</div>
+        <div class="form-grid">
+          <div class="form-row"><label>SSS No.</label><input class="input" id="emp-sss" placeholder="XX-XXXXXXX-X"></div>
+          <div class="form-row"><label>PhilHealth No.</label><input class="input" id="emp-philhealth" placeholder="XXXX-XXXXXXXX-X"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Pag-IBIG / HDMF No.</label><input class="input" id="emp-pagibig" placeholder="XXXX-XXXX-XXXX"></div>
+          <div class="form-row"><label>TIN No.</label><input class="input" id="emp-tin" placeholder="XXX-XXX-XXX-XXX"></div>
+        </div>
+      </div>
+
+      <!-- ===== STEP 3: EMPLOYMENT INFO ===== -->
+      <div class="step-panel" id="emp-step-2">
+        <div class="section-divider">Account Credentials</div>
+        <div class="form-row"><label>Email Address *</label><input type="email" class="input" id="emp-email" placeholder="employee@company.com"></div>
+        <div class="form-row"><label>Password *</label><input type="password" class="input" id="emp-pass" placeholder="Min 6 characters"></div>
+
+        <div class="section-divider">Employment Details</div>
+        <div class="form-grid">
+          <div class="form-row"><label>Employee ID *</label><input class="input" id="emp-id" placeholder="700611000"></div>
+          <div class="form-row"><label>Position / Job Title</label><input class="input" id="emp-position" placeholder="Accountant, Engineer…"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Role *</label>
+            <select class="input" id="emp-role" onchange="onEmpRoleChange('emp')">
+              <option value="rank">Rank &amp; File</option>
+              <option value="supervisor">Supervisor</option>
+              <option value="manager">Manager / Admin</option>
+              <option value="admin">Admin (Full Access)</option>
+            </select>
+          </div>
+          <div class="form-row"><label>Department</label><input class="input" id="emp-dept" placeholder="IT, HR, Finance…"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Employment Type</label>
+            <select class="input" id="emp-emptype">
+              <option>Regular</option><option>Probationary</option><option>Contractual</option><option>Part-Time</option><option>Project-Based</option>
+            </select>
+          </div>
+          <div class="form-row"><label>Date Hired *</label>
+            <input type="date" class="input" id="emp-datehired" onchange="computeServiceYears()">
+            <div style="margin-top:4px;font-size:11px;color:var(--text3)">Years of Service: <span class="age-display" id="emp-service-display">—</span></div>
+          </div>
+        </div>
+
+        <div class="section-divider">Shift &amp; Schedule</div>
+        <div class="form-row"><label>Default Shift Code</label>
+          <select class="input" id="emp-shift">
+            <optgroup label="— Standard Day Shifts —">
+              <option value="0800A">0800A — 8:00am to 5:00pm 60/30</option>
+              <option value="0800A1">0800A1 — 8am to 5pm 30/60 Snack/Lunch</option>
+              <option value="0830A" selected>0830A — 8:30am to 5:30pm 60/30</option>
+              <option value="0830A1">0830A1 — 8:30am to 5:30pm 30/60</option>
+              <option value="0700A">0700A — 7:00am to 4:00pm 60/30</option>
+              <option value="0600A">0600A — 6:00am to 3:00pm 60/30</option>
+            </optgroup>
+            <optgroup label="— Extended / Split Shifts —">
+              <option value="0800A10">0800A10 — 8:00am to 7:15pm 120/30 nb/sb</option>
+              <option value="0800A11">0800A11 — 8:00am to 8:45pm 120/30 nb/sb</option>
+              <option value="0800A12">0800A12 — 8:00am to 9:00pm 120/30 nb/sb</option>
+              <option value="0830A10">0830A10 — 8:30am to 7:45pm 120/30 nb/sb</option>
+              <option value="0830A11">0830A11 — 8:30am to 9:15pm 120/30 nb/sb</option>
+            </optgroup>
+            <optgroup label="— Afternoon Shifts —">
+              <option value="1200P">1200P — 12:00pm to 9:00pm 60/30</option>
+              <option value="1400P">1400P — 2:00pm to 11:00pm 60/30</option>
+              <option value="1500P">1500P — 3:00pm to 12:00am 60/30</option>
+            </optgroup>
+            <optgroup label="— Night Shifts —">
+              <option value="2200N">2200N — 10:00pm to 7:00am 60/30</option>
+              <option value="2300N">2300N — 11:00pm to 8:00am 60/30</option>
+              <option value="0000N">0000N — 12:00am to 9:00am 60/30</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-row"><label>Rest Day(s)</label>
+          <div class="restday-box">
+            <label><input type="checkbox" class="rd-day" value="Sun">Sun</label>
+            <label><input type="checkbox" class="rd-day" value="Mon">Mon</label>
+            <label><input type="checkbox" class="rd-day" value="Tue">Tue</label>
+            <label><input type="checkbox" class="rd-day" value="Wed">Wed</label>
+            <label><input type="checkbox" class="rd-day" value="Thu">Thu</label>
+            <label><input type="checkbox" class="rd-day" value="Fri">Fri</label>
+            <label><input type="checkbox" class="rd-day" value="Sat">Sat</label>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-top:6px">Selected day(s) will automatically show as RD in Timesheet blank dates.</div>
+        </div>
+
+        <div class="section-divider">Approval Routing</div>
+        <div class="form-row">
+          <label>Assigned Approver <span style="color:var(--text3);font-size:10px;text-transform:none;letter-spacing:0;font-weight:400">(who reviews this employee's requests)</span></label>
+          <select class="input" id="emp-approver-uid" onchange="onApproverSelectChange('emp')">
+            <option value="">— Loading approvers… —</option>
+          </select>
+          <div id="emp-approver-preview" style="display:none;margin-top:6px;padding:7px 10px;background:var(--accent-light);border:1px solid rgba(29,92,56,.2);border-radius:var(--r);font-size:12px;color:var(--accent)"></div>
+        </div>
+      </div>
+
+      <!-- ===== STEP 4: BENEFITS & BENEFICIARIES ===== -->
+      <div class="step-panel" id="emp-step-3">
+        <div class="section-divider">Leave Balances</div>
+        <div class="form-grid">
+          <div class="form-row"><label>VL Balance (days)</label><input type="number" class="input" id="emp-vl" value="15" min="0"></div>
+          <div class="form-row"><label>ML Balance (days)</label><input type="number" class="input" id="emp-ml" value="60" min="0"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>SL Balance (days)</label><input type="number" class="input" id="emp-sl" value="5" min="0"></div>
+          <div class="form-row"><label>EL Balance (days)</label><input type="number" class="input" id="emp-el" value="0" min="0"></div>
+        </div>
+
+        <div class="section-divider">Basic Compensation</div>
+        <div class="form-grid">
+          <div class="form-row"><label>Basic Salary</label><input type="number" class="input" id="emp-salary" placeholder="0.00" min="0" step="0.01"></div>
+          <div class="form-row"><label>Pay Frequency</label>
+            <select class="input" id="emp-payfreq">
+              <option>Monthly</option><option>Semi-Monthly</option><option>Weekly</option><option>Daily</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-divider">Beneficiaries</div>
+        <div id="beneficiary-list"></div>
+        <button class="btn btn-ghost btn-sm" onclick="addBeneficiary()" style="margin-top:4px">+ Add Beneficiary</button>
+        <div style="font-size:11px;color:var(--text3);margin-top:6px">List all individuals named as primary beneficiaries (e.g. for SSS, PhilHealth, Pag-IBIG, company benefits).</div>
+      </div>
+
+      <!-- ===== STEP 5: PERMISSIONS ===== -->
+      <div class="step-panel" id="emp-step-4">
+        <div class="form-row" id="emp-perms-section">
+          <label>Page Access Permissions</label>
+          <div id="emp-perms-hint" style="font-size:11px;color:var(--text3);margin-bottom:8px">Select which pages this user can access. Admin role gets all pages automatically.</div>
+          <div id="emp-perms-box" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:12px">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="timesheet" checked> Timesheet</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="my-qr" checked> Face Time Log</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="time-correction" checked> Time Correction</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="shift-change" checked> Change of Shift</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="leave" checked> Leave Application</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="overtime" checked> Overtime (OT)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="undertime" checked> Undertime</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="all-timesheet"> All Timesheets (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="approvals"> Approvals (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="employees"> Employees (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="holidays"> Holiday Setup (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="shift-codes"> Shift Codes (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="kiosk"> QR Kiosk (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="emp-perm" value="reports"> Reports (Mgr)</label>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- end modal-body -->
+
+    <!-- Step Navigation Footer -->
+    <div class="step-nav" id="add-emp-step-nav">
+      <button class="btn btn-ghost" id="emp-prev-btn" onclick="empStepPrev()" style="display:none">← Previous</button>
+      <div style="font-size:11px;color:var(--text3)" id="emp-step-indicator">Step 1 of 5</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost" onclick="closeModal('add-emp-modal')">Cancel</button>
+        <button class="btn btn-primary" id="emp-next-btn" onclick="empStepNext()">Next →</button>
+        <button class="btn btn-primary hidden" id="emp-submit-btn" onclick="createEmployee()">✓ Create Employee</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== EDIT EMPLOYEE MODAL (Full Parity) ====== -->
+<div class="modal-overlay hidden" id="edit-emp-modal">
+  <div class="modal" style="width:660px;max-width:98vw;max-height:94vh">
+    <div class="modal-head" style="padding:14px 20px 10px">
+      <div>
+        <div class="modal-title">✏️ Edit Employee</div>
+        <div id="edit-emp-banner" style="font-size:11px;color:var(--text3);margin-top:2px">Loading…</div>
+      </div>
+      <button class="modal-close" onclick="closeModal('edit-emp-modal')">✕</button>
+    </div>
+
+    <!-- Tab bar -->
+    <div style="display:flex;border-bottom:2px solid var(--border);background:var(--bg3);flex-shrink:0;overflow-x:auto">
+      <button class="edit-tab-btn active" onclick="switchEditTab(0)" id="edit-tab-0">👤 Identity</button>
+      <button class="edit-tab-btn" onclick="switchEditTab(1)" id="edit-tab-1">📋 Personal</button>
+      <button class="edit-tab-btn" onclick="switchEditTab(2)" id="edit-tab-2">📍 Contact</button>
+      <button class="edit-tab-btn" onclick="switchEditTab(3)" id="edit-tab-3">🪪 Gov IDs</button>
+      <button class="edit-tab-btn" onclick="switchEditTab(4)" id="edit-tab-4">💼 Employment</button>
+      <button class="edit-tab-btn" onclick="switchEditTab(5)" id="edit-tab-5">💰 Benefits</button>
+      <button class="edit-tab-btn" onclick="switchEditTab(6)" id="edit-tab-6">🔐 Access</button>
+    </div>
+
+    <div class="modal-body" style="padding:18px 22px">
+      <input type="hidden" id="edit-emp-uid">
+      <input type="hidden" id="edit-emp-name">
+
+      <!-- ── TAB 0: IDENTITY ── -->
+      <div class="edit-tab-panel active" id="edit-tab-panel-0">
+        <div class="section-divider">Full Name</div>
+        <div class="form-grid">
+          <div class="form-row"><label>First Name *</label><input class="input" id="edit-emp-fname" placeholder="Juan"></div>
+          <div class="form-row"><label>Middle Name</label><input class="input" id="edit-emp-mname" placeholder="Santos"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Family Name (Last Name) *</label><input class="input" id="edit-emp-lname" placeholder="Dela Cruz"></div>
+          <div class="form-row"><label>Suffix</label>
+            <select class="input" id="edit-emp-suffix">
+              <option value="">— None —</option>
+              <option>Jr.</option><option>Sr.</option><option>II</option><option>III</option><option>IV</option><option>V</option>
+            </select>
+          </div>
+        </div>
+        <div class="section-divider">Account</div>
+        <div class="form-grid">
+          <div class="form-row"><label>Employee ID *</label><input class="input" id="edit-emp-id" placeholder="700611000"></div>
+          <div class="form-row"><label>Email <span style="color:var(--text3);font-size:10px">(read-only)</span></label><input class="input" id="edit-emp-email" disabled style="opacity:.5;cursor:not-allowed"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Role</label>
+            <select class="input" id="edit-emp-role" onchange="onEmpRoleChange('edit-emp')">
+              <option value="rank">Rank &amp; File</option>
+              <option value="supervisor">Supervisor</option>
+              <option value="manager">Manager / Admin</option>
+              <option value="admin">Admin (Full Access)</option>
+            </select>
+          </div>
+          <div class="form-row"><label>Active Status</label>
+            <select class="input" id="edit-emp-active">
+              <option value="true">✅ Active</option>
+              <option value="false">🔴 Inactive</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>New Password <span style="color:var(--text3);font-size:10px">(leave blank to keep current)</span></label>
+          <input type="password" class="input" id="edit-emp-pass" placeholder="Leave blank to keep unchanged">
+        </div>
+      </div>
+
+      <!-- ── TAB 1: PERSONAL ── -->
+      <div class="edit-tab-panel" id="edit-tab-panel-1">
+        <div class="form-grid">
+          <div class="form-row"><label>Date of Birth</label><input type="date" class="input" id="edit-emp-bday" onchange="editComputeAge()">
+            <div style="margin-top:4px;font-size:11px;color:var(--text3)">Age: <span id="edit-emp-age-display">—</span></div>
+          </div>
+          <div class="form-row"><label>Sex</label>
+            <select class="input" id="edit-emp-sex">
+              <option value="">— Select —</option>
+              <option>Male</option><option>Female</option><option>Other</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Civil / Marital Status</label>
+            <select class="input" id="edit-emp-civil" onchange="editOnCivilChange()">
+              <option value="">— Select —</option>
+              <option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option><option>Divorced</option>
+            </select>
+          </div>
+          <div class="form-row"><label>Blood Type</label>
+            <select class="input" id="edit-emp-bloodtype">
+              <option value="">— Select —</option>
+              <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+              <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Nationality</label><input class="input" id="edit-emp-nationality" placeholder="Filipino"></div>
+          <div class="form-row"><label>Religion</label><input class="input" id="edit-emp-religion" placeholder="Roman Catholic"></div>
+        </div>
+        <div id="edit-married-section">
+          <div class="section-divider">Spouse / Partner</div>
+          <div class="form-grid">
+            <div class="form-row"><label>Spouse First Name</label><input class="input" id="edit-emp-spouse-fname"></div>
+            <div class="form-row"><label>Spouse Last Name</label><input class="input" id="edit-emp-spouse-lname"></div>
+          </div>
+          <div class="form-row"><label>No. of Dependent Children</label><input type="number" class="input" id="edit-emp-children" value="0" min="0"></div>
+        </div>
+      </div>
+
+      <!-- ── TAB 2: CONTACT ── -->
+      <div class="edit-tab-panel" id="edit-tab-panel-2">
+        <div class="section-divider">Home Address</div>
+        <div class="form-row"><label>House / Unit No. &amp; Street</label><input class="input" id="edit-emp-street" placeholder="123 Rizal Street, Brgy. San Miguel"></div>
+        <div class="form-grid">
+          <div class="form-row"><label>City / Municipality</label><input class="input" id="edit-emp-city" placeholder="Cebu City"></div>
+          <div class="form-row"><label>Province</label><input class="input" id="edit-emp-province" placeholder="Cebu"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Region</label><input class="input" id="edit-emp-region" placeholder="Region VII"></div>
+          <div class="form-row"><label>ZIP Code</label><input class="input" id="edit-emp-zip" placeholder="6000"></div>
+        </div>
+        <div class="section-divider">Contact Details</div>
+        <div class="form-row"><label>Mobile / Phone No.</label><input class="input" id="edit-emp-phone" placeholder="09XX XXX XXXX"></div>
+        <div class="section-divider">Emergency Contact</div>
+        <div class="form-grid">
+          <div class="form-row"><label>Name</label><input class="input" id="edit-emp-emergency-name" placeholder="Maria Dela Cruz"></div>
+          <div class="form-row"><label>Number</label><input class="input" id="edit-emp-emergency-no" placeholder="09XX XXX XXXX"></div>
+        </div>
+        <div class="form-row"><label>Relationship</label><input class="input" id="edit-emp-emergency-rel" placeholder="Spouse, Parent, Sibling…"></div>
+      </div>
+
+      <!-- ── TAB 3: GOV IDs ── -->
+      <div class="edit-tab-panel" id="edit-tab-panel-3">
+        <div class="section-divider">Government-Issued IDs</div>
+        <div class="form-grid">
+          <div class="form-row"><label>SSS No.</label><input class="input" id="edit-emp-sss" placeholder="XX-XXXXXXX-X" style="font-family:var(--mono)"></div>
+          <div class="form-row"><label>PhilHealth No.</label><input class="input" id="edit-emp-philhealth" placeholder="XXXX-XXXXXXXX-X" style="font-family:var(--mono)"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Pag-IBIG / HDMF No.</label><input class="input" id="edit-emp-pagibig" placeholder="XXXX-XXXX-XXXX" style="font-family:var(--mono)"></div>
+          <div class="form-row"><label>TIN No.</label><input class="input" id="edit-emp-tin" placeholder="XXX-XXX-XXX-XXX" style="font-family:var(--mono)"></div>
+        </div>
+      </div>
+
+      <!-- ── TAB 4: EMPLOYMENT ── -->
+      <div class="edit-tab-panel" id="edit-tab-panel-4">
+        <div class="form-grid">
+          <div class="form-row"><label>Position / Job Title</label><input class="input" id="edit-emp-position" placeholder="Accountant, Engineer…"></div>
+          <div class="form-row"><label>Department</label><input class="input" id="edit-emp-dept" placeholder="IT, HR, Finance…"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>Employment Type</label>
+            <select class="input" id="edit-emp-emptype">
+              <option>Regular</option><option>Probationary</option><option>Contractual</option><option>Part-Time</option><option>Project-Based</option>
+            </select>
+          </div>
+          <div class="form-row"><label>Date Hired</label>
+            <input type="date" class="input" id="edit-emp-datehired" onchange="editComputeService()">
+            <div style="margin-top:4px;font-size:11px;color:var(--text3)">Service: <span id="edit-emp-service-display">—</span></div>
+          </div>
+        </div>
+        <div class="section-divider">Shift &amp; Schedule</div>
+        <div class="form-row"><label>Default Shift Code</label>
+          <select class="input" id="edit-emp-shift">
+            <optgroup label="— Standard Day Shifts —">
+              <option value="0800A">0800A — 8:00am to 5:00pm</option>
+              <option value="0800A1">0800A1 — 8am to 5pm 30/60</option>
+              <option value="0830A">0830A — 8:30am to 5:30pm</option>
+              <option value="0830A1">0830A1 — 8:30am to 5:30pm 30/60</option>
+              <option value="0700A">0700A — 7:00am to 4:00pm</option>
+              <option value="0600A">0600A — 6:00am to 3:00pm</option>
+            </optgroup>
+            <optgroup label="— Extended / Split Shifts —">
+              <option value="0800A10">0800A10 — 8:00am to 7:15pm</option>
+              <option value="0800A11">0800A11 — 8:00am to 8:45pm</option>
+              <option value="0800A12">0800A12 — 8:00am to 9:00pm</option>
+              <option value="0830A10">0830A10 — 8:30am to 7:45pm</option>
+              <option value="0830A11">0830A11 — 8:30am to 9:15pm</option>
+            </optgroup>
+            <optgroup label="— Afternoon Shifts —">
+              <option value="1200P">1200P — 12:00pm to 9:00pm</option>
+              <option value="1400P">1400P — 2:00pm to 11:00pm</option>
+              <option value="1500P">1500P — 3:00pm to 12:00am</option>
+            </optgroup>
+            <optgroup label="— Night Shifts —">
+              <option value="2200N">2200N — 10:00pm to 7:00am</option>
+              <option value="2300N">2300N — 11:00pm to 8:00am</option>
+              <option value="0000N">0000N — 12:00am to 9:00am</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-row"><label>Rest Day(s)</label>
+          <div class="restday-box">
+            <label><input type="checkbox" class="edit-rd-day" value="Sun">Sun</label>
+            <label><input type="checkbox" class="edit-rd-day" value="Mon">Mon</label>
+            <label><input type="checkbox" class="edit-rd-day" value="Tue">Tue</label>
+            <label><input type="checkbox" class="edit-rd-day" value="Wed">Wed</label>
+            <label><input type="checkbox" class="edit-rd-day" value="Thu">Thu</label>
+            <label><input type="checkbox" class="edit-rd-day" value="Fri">Fri</label>
+            <label><input type="checkbox" class="edit-rd-day" value="Sat">Sat</label>
+          </div>
+        </div>
+
+        <div class="section-divider">Approval Routing</div>
+        <div class="form-row">
+          <label>Assigned Approver <span style="color:var(--text3);font-size:10px;text-transform:none;letter-spacing:0;font-weight:400">(who reviews this employee's requests)</span></label>
+          <select class="input" id="edit-emp-approver-uid" onchange="onApproverSelectChange('edit-emp')">
+            <option value="">— None assigned —</option>
+          </select>
+          <div id="edit-emp-approver-preview" style="display:none;margin-top:6px;padding:7px 10px;background:var(--accent-light);border:1px solid rgba(29,92,56,.2);border-radius:var(--r);font-size:12px;color:var(--accent)"></div>
+        </div>
+      </div>
+
+      <!-- ── TAB 5: BENEFITS ── -->
+      <div class="edit-tab-panel" id="edit-tab-panel-5">
+        <div class="section-divider">Leave Balances</div>
+        <div class="form-grid">
+          <div class="form-row"><label>VL (Vacation Leave)</label><input type="number" class="input" id="edit-emp-vl" min="0" placeholder="15"></div>
+          <div class="form-row"><label>ML (Maternity/Paternity Leave)</label><input type="number" class="input" id="edit-emp-ml" min="0" placeholder="60"></div>
+        </div>
+        <div class="form-grid">
+          <div class="form-row"><label>SL (Sick Leave)</label><input type="number" class="input" id="edit-emp-sl" min="0" placeholder="5"></div>
+          <div class="form-row"><label>EL (Emergency Leave)</label><input type="number" class="input" id="edit-emp-el" min="0" placeholder="0"></div>
+        </div>
+        <div class="section-divider">Compensation</div>
+        <div class="form-grid">
+          <div class="form-row"><label>Basic Monthly Salary</label><input type="number" class="input" id="edit-emp-salary" placeholder="0.00" min="0" step="0.01" oninput="editComputeSalary()"></div>
+          <div class="form-row"><label>Pay Frequency</label>
+            <select class="input" id="edit-emp-payfreq">
+              <option value="Monthly">Monthly</option>
+              <option value="Semi-Monthly">Semi-Monthly</option>
+              <option value="Weekly">Weekly</option>
+              <option value="Daily">Daily</option>
+            </select>
+          </div>
+        </div>
+        <div id="edit-sal-info" style="display:none;background:var(--accent-light);border:1px solid var(--accent);border-radius:var(--r);padding:8px 12px;font-size:12px;color:var(--accent);font-family:var(--mono);margin-top:4px"></div>
+      </div>
+
+      <!-- ── TAB 6: ACCESS PERMISSIONS ── -->
+      <div class="edit-tab-panel" id="edit-tab-panel-6">
+        <div class="form-row" id="edit-emp-perms-section">
+          <label>Page Access Permissions</label>
+          <div id="edit-emp-perms-hint" style="font-size:11px;color:var(--text3);margin-bottom:8px">Select which pages this user can access.</div>
+          <div id="edit-emp-perms-box" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:12px">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="timesheet"> Timesheet</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="my-qr"> Face Time Log</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="time-correction"> Time Correction</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="shift-change"> Change of Shift</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="leave"> Leave Application</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="overtime"> Overtime (OT)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="undertime"> Undertime</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="all-timesheet"> All Timesheets (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="approvals"> Approvals (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="employees"> Employees (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="holidays"> Holiday Setup (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="shift-codes"> Shift Codes (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="kiosk"> QR Kiosk (Mgr)</label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:normal;cursor:pointer"><input type="checkbox" class="edit-emp-perm" value="reports"> Reports (Mgr)</label>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /modal-body -->
+
+    <div class="modal-foot">
+      <button class="btn btn-danger btn-sm" style="margin-right:auto" onclick="confirmDeleteEmployee()">🗑 Delete</button>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal('edit-emp-modal')">Cancel</button>
+      <button class="btn btn-primary btn-sm" id="edit-emp-save-btn" onclick="saveEditEmployee()">💾 Save Changes</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== DELETE CONFIRM MODAL ====== -->
+<div class="modal-overlay hidden" id="delete-emp-modal">
+  <div class="modal" style="width:400px">
+    <div class="modal-head">
+      <div class="modal-title" style="color:var(--red)">⚠ Delete Employee</div>
+      <button class="modal-close" onclick="closeModal('delete-emp-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="background:var(--red-bg);border:1px solid var(--red);border-radius:var(--r);padding:14px;margin-bottom:16px;font-size:13px;line-height:1.6">
+        <strong>This cannot be undone.</strong> The employee's profile will be permanently removed from the database. Their timelog records will remain but will be unlinked.
+      </div>
+      <div id="delete-emp-info" style="background:var(--bg3);border-radius:var(--r);padding:12px;font-size:13px;color:var(--text2)"></div>
+    </div>
+    <div class="modal-foot" style="flex-wrap:wrap">
+      <button class="btn btn-ghost" onclick="closeModal('delete-emp-modal')">Cancel</button>
+      <button class="btn btn-danger" id="delete-emp-confirm-btn" onclick="executeDeleteEmployee()">🗑 Soft Delete / Hide</button>
+      <button class="btn btn-danger" id="permanent-delete-emp-btn" onclick="executePermanentDeleteEmployeeData()" style="background:#7F1D1D">🔥 Permanent Delete Data</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== APPROVE MODAL ====== -->
+<div class="modal-overlay hidden" id="approve-modal">
+  <div class="modal" style="width:400px">
+    <div class="modal-head">
+      <div class="modal-title" id="approve-modal-title">Approve Request</div>
+      <button class="modal-close" onclick="closeModal('approve-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="approve-modal-details" style="background:var(--bg3);border-radius:var(--r);padding:12px;margin-bottom:14px;font-size:13px;color:var(--text2);line-height:1.6"></div>
+      <div class="form-row"><label>Remarks (optional)</label><textarea class="input" id="approve-remarks" placeholder="Add remarks..."></textarea></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" onclick="closeModal('approve-modal')">Cancel</button>
+      <button class="btn btn-danger" id="reject-btn" onclick="processRequest('rejected')">Reject</button>
+      <button class="btn btn-success" id="approve-btn" onclick="processRequest('approved')">Approve</button>
+    </div>
+  </div>
+</div>
+
+<!-- ====== SHIFT CODE MODAL ====== -->
+<div class="modal-overlay hidden" id="shift-code-modal">
+  <div class="modal" style="width:520px">
+    <div class="modal-head">
+      <div class="modal-title" id="shift-code-modal-title">Add Shift Code</div>
+      <button class="modal-close" onclick="closeModal('shift-code-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="sc-edit-key">
+      <div class="form-grid">
+        <div class="form-row">
+          <label>Shift Code / ID <span style="color:var(--red)">*</span></label>
+          <input class="input" id="sc-code" placeholder="e.g. 0800A, 0830A1, 2200N" style="font-family:var(--mono);text-transform:uppercase">
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">Unique identifier used in timesheets</div>
+        </div>
+        <div class="form-row">
+          <label>Name / Description <span style="color:var(--red)">*</span></label>
+          <input class="input" id="sc-name" placeholder="e.g. 8:00am to 5:00pm 60/30">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>Start Time <span style="color:var(--red)">*</span></label>
+          <input type="time" class="input" id="sc-start">
+        </div>
+        <div class="form-row">
+          <label>End Time <span style="color:var(--red)">*</span></label>
+          <input type="time" class="input" id="sc-end">
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>Break Duration (minutes)</label>
+          <input type="number" class="input" id="sc-break" value="60" min="0" max="240" placeholder="60">
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">Total break deducted from work hours</div>
+        </div>
+        <div class="form-row">
+          <label>Shift Type</label>
+          <select class="input" id="sc-type">
+            <option value="regular">Regular (counted for late/OT)</option>
+            <option value="night">Night Differential</option>
+            <option value="extended">Extended / Split</option>
+            <option value="non-working">Non-Working (RD/Holiday)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label>Remarks / Notes</label>
+        <input class="input" id="sc-remarks" placeholder="Optional notes (e.g. nb/sb = no break snack break)">
+      </div>
+      <div id="sc-preview" style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-top:4px;font-size:12px;color:var(--text2);display:none">
+        <span style="font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3)">Preview</span>
+        <div id="sc-preview-text" style="margin-top:4px;font-family:var(--mono);color:var(--text)"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-danger btn-sm hidden" id="sc-delete-btn" onclick="deleteShiftCode()">🗑 Delete</button>
+      <button class="btn btn-ghost" onclick="closeModal('shift-code-modal')">Cancel</button>
+      <button class="btn btn-primary" id="sc-save-btn" onclick="saveShiftCode()">Save Shift Code</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ====== IMPORT EMPLOYEES MODAL ====== -->
+<link rel="stylesheet" href="style.css">
+
+<!-- ====== IMPORT EMPLOYEES MODAL ====== -->
+<div class="modal-overlay hidden" id="import-emp-modal">
+  <div class="modal" style="width:700px;max-width:98vw">
+    <div class="modal-head">
+      <div class="modal-title">📥 Import Employees from Excel</div>
+      <button class="modal-close" onclick="closeModal('import-emp-modal')">✕</button>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
+
+      <!-- Step A: Upload -->
+      <div id="import-step-upload">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px;flex-wrap:wrap">
+          <div style="font-size:13px;color:var(--text2)">Upload an <strong>.xlsx</strong> file. Each row = one employee. All fields from Personal to Permissions are supported.</div>
+          <button class="btn btn-ghost btn-sm" onclick="downloadEmpTemplate()">⬇ Download Template</button>
+        </div>
+
+        <div id="import-drop-zone"
+             onclick="document.getElementById('import-file-input').click()"
+             ondragover="event.preventDefault();this.classList.add('drag-over')"
+             ondragleave="this.classList.remove('drag-over')"
+             ondrop="event.preventDefault();this.classList.remove('drag-over');handleImportFile(event.dataTransfer.files[0])">
+          <div style="font-size:36px;margin-bottom:10px">📂</div>
+          <div style="font-weight:600;font-size:14px;color:var(--text)">Click or drag &amp; drop your Excel file here</div>
+          <div style="font-size:12px;color:var(--text3);margin-top:4px">.xlsx files only</div>
+        </div>
+        <input type="file" id="import-file-input" accept=".xlsx,.xls" style="display:none" onchange="handleImportFile(this.files[0])">
+
+        <!-- Column reference guide -->
+        <div style="margin-top:12px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--r2);padding:14px;font-size:11px;color:var(--text2);line-height:1.7">
+          <div style="display:flex;flex-wrap:wrap;gap:6px 16px">
+            <span><span style="background:#FEF3C7;color:#92580A;font-weight:700;padding:1px 6px;border-radius:4px">★ Required</span> First Name, Last Name, Employee ID, Email, Password, Role</span>
+            <span><span style="background:#E6F0EB;color:#1D5C38;font-weight:700;padding:1px 6px;border-radius:4px">Personal</span> Middle Name, Suffix, Date of Birth, Sex, Civil Status, Nationality, Religion, Blood Type, Spouse fields, No. of Children</span>
+            <span><span style="background:#E0F7FA;color:#0A6E87;font-weight:700;padding:1px 6px;border-radius:4px">Contact</span> Street, City, Province, Region, ZIP, Mobile, Emergency Contact Name/No./Rel.</span>
+            <span><span style="background:#EDE9FE;color:#5228A8;font-weight:700;padding:1px 6px;border-radius:4px">Gov IDs</span> SSS No., PhilHealth No., Pag-IBIG No., TIN No.</span>
+            <span><span style="background:#DBEAFE;color:#1B3FA0;font-weight:700;padding:1px 6px;border-radius:4px">Employment</span> Position, Department, Employment Type, Date Hired, Shift Code, Rest Days</span>
+            <span><span style="background:#DCFCE7;color:#166534;font-weight:700;padding:1px 6px;border-radius:4px">Benefits</span> VL/ML/SL/EL Balance, Basic Salary, Pay Frequency</span>
+            <span><span style="background:#F1F5F9;color:#475569;font-weight:700;padding:1px 6px;border-radius:4px">Permissions</span> Perm: Timesheet, Perm: Face Time Log, Perm: Time Correction … (TRUE/FALSE)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step B: Preview -->
+      <div id="import-step-preview" class="hidden">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+          <div id="import-summary" style="font-size:13px;font-weight:600;color:var(--text)"></div>
+          <button class="btn btn-ghost btn-sm" onclick="resetImport()">↩ Upload Different File</button>
+        </div>
+        <div style="overflow:auto;max-height:360px;border-radius:var(--r);border:1px solid var(--border)">
+          <table id="import-preview-table">
+            <thead>
+              <tr id="import-preview-group-row"><!-- group headers injected by JS --></tr>
+              <tr id="import-preview-col-row"><!-- column headers injected by JS --></tr>
+            </thead>
+            <tbody id="import-preview-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+    <div class="modal-foot">
+      <div id="import-progress" class="hidden" style="flex:1;font-size:12px;color:var(--text2);font-family:var(--mono)"></div>
+      <button class="btn btn-ghost" onclick="closeModal('import-emp-modal')">Cancel</button>
+      <button class="btn btn-primary hidden" id="import-start-btn" onclick="startImport()">✓ Import Valid Rows</button>
+    </div>
+  </div>
+</div>
+
+
+
+
+
+
+
+<!-- ====== MY EMPLOYEE DETAILS MODAL ====== -->
+<div class="modal-overlay hidden" id="my-employee-details-modal" role="dialog" aria-modal="true" aria-labelledby="my-employee-details-title" aria-describedby="my-employee-details-desc">
+  <div class="modal employee-details-modal" style="width:720px;max-height:92vh">
+    <div class="modal-head"><div class="modal-title" id="my-employee-details-title">👤 My Employee Details</div><button class="modal-close" onclick="closeModal('my-employee-details-modal')" aria-label="Close employee details popup">✕</button></div>
+    <div class="modal-body"><p class="sr-only" id="my-employee-details-desc">Employee details from the employee module.</p><div class="emp-details-hero"><div class="emp-details-avatar" id="emp-details-avatar" aria-hidden="true">--</div><div><div class="emp-details-name" id="emp-details-name">Loading…</div><div class="emp-details-sub" id="emp-details-sub">Employee Profile</div></div></div><div class="emp-details-grid" id="emp-details-grid"><div class="emp-details-loading">Loading employee details…</div></div></div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal('my-employee-details-modal')">Close</button><button class="btn btn-primary" onclick="openMyEmployeeDetailsModal()">↻ Refresh Details</button></div>
+  </div>
+</div>
+
+<!-- ====== MY TIMESHEET CUSTOM CALENDAR POPUP ====== -->
+<div class="modal-overlay hidden" id="my-timesheet-calendar-modal" role="dialog" aria-modal="true" aria-labelledby="my-ts-calendar-title" aria-describedby="my-ts-calendar-desc">
+  <div class="modal my-ts-calendar-modal" style="width:430px;max-height:92vh">
+    <div class="modal-head"><div class="modal-title" id="my-ts-calendar-title">📅 Select Timesheet Date</div><button class="modal-close" onclick="closeModal('my-timesheet-calendar-modal')" aria-label="Close calendar popup">✕</button></div>
+    <div class="modal-body">
+      <div class="my-ts-cal-toolbar"><button class="my-ts-cal-nav" onclick="myTsCalendarChangeMonth(-1)" aria-label="Previous month">‹</button><div class="my-ts-cal-month" id="my-ts-cal-month-label" aria-live="polite">Month Year</div><button class="my-ts-cal-nav" onclick="myTsCalendarChangeMonth(1)" aria-label="Next month">›</button></div>
+      <div class="my-ts-cal-shortcuts"><button onclick="myTsCalendarPickToday()">Today</button><button onclick="myTsCalendarSetCurrentPeriod()">Current Cut-off</button></div>
+      <div class="my-ts-cal-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+      <div class="my-ts-cal-grid" id="my-ts-calendar-grid" role="grid" aria-label="Custom calendar date picker"></div>
+      <div class="my-ts-cal-note" id="my-ts-calendar-desc">Only this custom calendar is used for date selection. Browser/native date picker is disabled.<br><b>Keyboard:</b> Arrow keys move date · Enter selects · Esc closes · Page Up/Down changes month · Home/End moves to start/end of week.</div>
+    </div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal('my-timesheet-calendar-modal')">Cancel</button><button class="btn btn-primary" onclick="jumpMyTimesheetToDate();closeModal('my-timesheet-calendar-modal')">Jump to Selected Date</button></div>
+  </div>
+</div>
+
+
+<!-- App modules -->
+<script src="config.js"></script>
+<script src="firebase-init.js"></script>
+<script src="utils.js"></script>
+<script src="auth.js"></script>
+<script src="employees.js"></script>
+<script src="timesheets.js"></script>
+<script src="payroll.js"></script>
+<script src="payslips.js"></script>
+<script src="app-core.js"></script>
+<script src="app-core-batch-fix.js"></script>
+</body>
+</html>
+<!-- SALARY COMPUTATION COMPATIBILITY MARKERS v46: sal-work-days sal-hours-day salaryComputationVersion grossMonthly netMonthly -->
